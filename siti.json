@@ -1,0 +1,10 @@
+{
+  "aggiornato": "2026-11-30",
+  "siti": [
+    { "nome": "tvlog", "dominio": "tvlog.it", "descrizione": "Le serie TV che segui, con stagioni e voti" },
+    { "nome": "musiclog", "dominio": "musiclog.it", "descrizione": "Album e brani, con anteprime a 30 secondi" },
+    { "nome": "booklog", "dominio": "booklog.it", "descrizione": "I libri che leggi, con le pagine a che punto sei" },
+    { "nome": "winelog", "dominio": "winelog.it", "descrizione": "I vini in cantina e quelli che hai bevuto" },
+    { "nome": "dishlog", "dominio": "dishlog.it", "descrizione": "I piatti che hai mangiato, dove, quando e con chi" }
+  ]
+}
