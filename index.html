@@ -178,6 +178,8 @@
     border:0; background:transparent; color:#5d6b7c; cursor:pointer; border-radius:6px;
     font-size:13px; opacity:.55;
   }
+  .share{position:absolute; top:4px; right:30px; width:22px; height:22px; padding:0; line-height:1; border:0; background:transparent; cursor:pointer; border-radius:6px; font-size:13px; opacity:.55}
+  .share:hover{background:#1f3a2a; opacity:1}
   .del:hover{background:#4a2020; color:#ff9b9b; opacity:1}
   .info{
     padding:4px 9px; font-size:12.5px; border-radius:8px; border:1px solid var(--line);
@@ -965,7 +967,6 @@ function card(s){
   }
   acts+='<button class="btn sm gh" data-a="edit" data-i="'+s.id+'">'+(s.openDet?"▴ Dettagli":"▾ Dettagli")+'</button>';
   var lk=webUrl(s);
-  acts+='<button class="btn sm gh" data-a="share" data-i="'+s.id+'" title="Consiglia questa serie a un amico su WhatsApp">📤</button>';
   acts+='<a class="info" href="'+esc(lk.href)+'" target="_blank" rel="noopener noreferrer"'+
         ' title="'+esc(lk.tip)+'">↗ Info</a>';
 
@@ -975,6 +976,7 @@ function card(s){
           ((s.rating||0)>=6?" epic":"");
 
   return '<div class="card '+cls+'">'+
+    '<button class="share" data-a="share" data-i="'+s.id+'" title="Consiglia questa serie su WhatsApp">💬</button>'+
     '<button class="del" data-a="del" data-i="'+s.id+'" title="Rimuovi questa serie">✕</button>'+
     '<div class="top">'+pos+'<div class="body">'+
     '<div class="ttl">'+esc(s.title)+(s.year?' <span class="yr">'+esc(s.year)+'</span>':'')+
@@ -2208,7 +2210,7 @@ function consigli(){
   list.innerHTML='<div class="empty">Cerco…</div>';
   var k=encodeURIComponent(tmdbKey());
   var esclusi={}; db.shows.forEach(function(s){ var id=tmdbIdOf(s); if(id) esclusi[id]=1 });
-  var punti={}, motivi={};
+  var perFonte={};
   var vuoto={results:[]};
   Promise.all(fonti.map(function(s){ return idTmdbPer(s).then(function(id){ return {s:s,id:id} }) }))
   .then(function(coppie){
@@ -2221,27 +2223,42 @@ function consigli(){
         getJSON("https://api.themoviedb.org/3/tv/"+c.id+"/recommendations?language=it-IT&api_key="+k).catch(function(){ return vuoto }),
         getJSON("https://api.themoviedb.org/3/tv/"+c.id+"/similar?language=it-IT&api_key="+k).catch(function(){ return vuoto })
       ]).then(function(rs){
-        rs.forEach(function(d){
-          (d.results||[]).slice(0,10).forEach(function(r){
-            if(esclusi[r.id]) return;
-            punti[r.id]=(punti[r.id]||0)+w;
-            if(!motivi[r.id]) motivi[r.id]={r:r,da:[]};
-            if(motivi[r.id].da.indexOf(c.s.title)<0) motivi[r.id].da.push(c.s.title);
-          });
+        var mio=[]; 
+        rs.forEach(function(d){ mio.push((d.results||[]).slice(0,8)) });
+        // alternati: raccomandati e simili della stessa serie
+        var visti2={}; perFonte[c.id]=[];
+        for(var i=0;i<8;i++) mio.forEach(function(lista){
+          var r=lista[i]; if(!r||esclusi[r.id]||visti2[r.id]) return;
+          visti2[r.id]=1;
+          var copia=Object.assign({},r,{da:[c.s.title]});
+          perFonte[c.id].push(copia);
         });
       });
     }));
   }).then(function(){
-    var top=Object.keys(punti).sort(function(a,b){ return punti[b]-punti[a] }).slice(0,12);
-    if(!top.length){ hint.textContent=""; list.innerHTML='<div class="empty">Nessun suggerimento nuovo per ora.</div>'; return }
-    hint.textContent="Titoli che non hai ancora in lista, dal più vicino ai tuoi gusti.";
-    list.innerHTML=top.map(function(id){
-      var m=motivi[id], r=m.r;
+    // ogni serie di partenza porta i suoi consigli, a turno: nessuna domina la lista
+    var ordine=Object.keys(perFonte);
+    var scelti=[], visti={};
+    for(var giro=0; giro<6 && scelti.length<12; giro++){
+      ordine.forEach(function(fid){
+        if(scelti.length>=12) return;
+        var lista=perFonte[fid]; 
+        while(lista.length){
+          var r=lista.shift();
+          if(visti[r.id]) continue;
+          visti[r.id]=1; scelti.push(r); break;
+        }
+      });
+    }
+    if(!scelti.length){ hint.textContent=""; list.innerHTML='<div class="empty">Nessun suggerimento nuovo per ora.</div>'; return }
+    hint.textContent="Titoli che non hai ancora in lista, alternando le serie che hai votato bene.";
+    list.innerHTML=scelti.map(function(r){
       return '<div class="ri">'+
         '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
         '<span style="flex:1; min-width:0"><span class="n">'+esc(r.name||"")+'</span><br>'+
-        '<span class="s">'+esc((r.first_air_date||"").slice(0,4)||"—")+' · simile a '+esc(m.da.slice(0,2).join(", "))+'</span></span>'+
-        '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></div>';
+        '<span class="s">'+esc((r.first_air_date||"").slice(0,4)||"—")+' · simile a '+esc((r.da||[]).slice(0,2).join(", "))+'</span></span>'+
+        '<span style="display:flex; gap:6px; flex:none"><a class="info" href="https://www.themoviedb.org/tv/'+r.id+'?language=it-IT" target="_blank" rel="noopener noreferrer" title="Apri la scheda su TMDb senza aggiungerla">↗ Info</a>'+
+        '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></span></div>';
     }).join("");
   }).catch(function(){ hint.textContent=""; list.innerHTML='<div class="empty">Non trovo abbastanza serie su TMDb per i consigli. Prova con titoli in inglese o aggiungi la serie dalla ricerca.</div>' });
 }
