@@ -699,7 +699,7 @@ function migrate(s){
     rating:parseInt(s.rating,10)||0,
     note:s.note||"", added:s.added||Date.now(), updated:s.updated||Date.now(),
     dropped:!!s.dropped,
-    open:!!s.open, openDet:false, openSea:s.openSea||null, seasons:[], seen:{},
+    open:false, openDet:false, openSea:null, seasons:[], seen:{},
     total:parseInt(s.total,10)||0, watched:parseInt(s.watched,10)||0 };
 
   if(Array.isArray(s.seasons) && s.seasons.length && s.seasons[0] && s.seasons[0].eps){
@@ -1998,10 +1998,16 @@ function elimina(s){ var i=coda.indexOf(s); if(i>-1) coda.splice(i,1); daCancell
 function programma(){ clearTimeout(programma._t); programma._t=setTimeout(flush,250); accUI() }
 function inSospeso(){ return coda.length+daCancellare.length+(inVolo?1:0) }
 
+/* lo stato di apertura delle schede resta sul dispositivo: non va scritto sul server */
+function pulito(s){
+  var c=JSON.parse(JSON.stringify(s));
+  ["open","openDet","openSea","openBev","openImg","openForm","openPasti"].forEach(function(k){ delete c[k] });
+  return c;
+}
 function pushShows(lista,keepalive){
   if(!lista.length) return Promise.resolve();
   var righe=lista.map(function(s){
-    return { id:s.id, payload:s, updated_at:new Date().toISOString() };
+    return { id:s.id, payload:pulito(s), updated_at:new Date().toISOString() };
   });
   var blocchi=[]; for(var i=0;i<righe.length;i+=80) blocchi.push(righe.slice(i,i+80));
   return blocchi.reduce(function(p,b){
