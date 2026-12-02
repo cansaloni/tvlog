@@ -303,6 +303,7 @@
     </select>
     <span class="sp"></span>
     <button class="btn sec2" id="bMenu" title="Altre funzioni">☰ Funzioni</button>
+    <button class="btn sec" id="bRec" title="Titoli simili a quelli che hai valutato bene">✨ Consigli</button>
     <button class="btn sec" id="bExp" title="Salva un backup .json">⬇ Backup</button>
     <button class="btn sec" id="bImp" title="Ripristina o unisci un backup">⬆ Ripristina</button>
     <button class="btn sec" id="bAcc" title="Account e sincronizzazione">☁ Accedi</button>
@@ -387,6 +388,14 @@
   · <span title="Serve a capire se un dispositivo sta usando una versione vecchia">versione del 6 novembre 2026</span>
 </footer>
 
+<div class="ov" id="ovRec">
+  <div class="modal">
+    <h2>Potrebbero piacerti</h2>
+    <div class="hint" id="recHint"></div>
+    <div class="res" id="recList"></div>
+    <div class="mact"><span class="sp"></span><button class="btn gh" id="recClose">Chiudi</button></div>
+  </div>
+</div>
 <div class="ov" id="ovAdd">
   <div class="modal">
     <h2>Aggiungi una serie</h2>
@@ -956,6 +965,7 @@ function card(s){
   }
   acts+='<button class="btn sm gh" data-a="edit" data-i="'+s.id+'">'+(s.openDet?"▴ Dettagli":"▾ Dettagli")+'</button>';
   var lk=webUrl(s);
+  acts+='<button class="btn sm gh" data-a="share" data-i="'+s.id+'" title="Consiglia questa serie a un amico su WhatsApp">📤</button>';
   acts+='<a class="info" href="'+esc(lk.href)+'" target="_blank" rel="noopener noreferrer"'+
         ' title="'+esc(lk.tip)+'">↗ Info</a>';
 
@@ -1280,14 +1290,29 @@ function searchWith(p,q){
 function doSearch(){
   var q=document.getElementById("sq").value.trim(), res=document.getElementById("res");
   if(q.length<2){ res.innerHTML=""; return }
-  var chain=order(), mine=q, skipped=[];
-  res.innerHTML='<div class="empty">Cerco su '+PNAME[chain[0]]+'…</div>';
+  var chain=order(), mine=q;
+  res.innerHTML='<div class="empty">Cerco su '+chain.map(function(p){ return PNAME[p] }).join(", ")+'…</div>';
 
   function stale(){ return document.getElementById("sq").value.trim()!==mine }
 
-  function attempt(i){
-    if(i>=chain.length){
-      if(stale()) return;
+  // tutte le fonti in parallelo; l'ordine resta quello della fonte principale,
+  // e i doppioni (stesso titolo e anno) compaiono una volta sola
+  Promise.all(chain.map(function(p){
+    return searchWith(p,q).then(function(h){ return {p:p,hits:h,ok:true} },
+                                function(err){ return {p:p,hits:[],ok:false,err:err} });
+  })).then(function(rs){
+    if(stale()) return;
+    var vis=[], seen={}, skipped=[];
+    rs.forEach(function(r){
+      if(!r.ok){ skipped.push(PNAME[r.p]+(String(r.err.message)==="401"?" (chiave non valida)":" (non raggiungibile)")); return }
+      if(!r.hits.length){ skipped.push(PNAME[r.p]); return }
+      r.hits.forEach(function(h){
+        var k=normTit(h.title)+"|"+(h.year||"");
+        if(seen[k]) return;
+        seen[k]=1; vis.push(h);
+      });
+    });
+    if(!vis.length){
       var extra = !tmdbKey()
         ? "<br>Senza TMDb si cerca solo per titolo originale: prova con quello, oppure premi ⚙ e aggiungi la chiave."
         : "";
@@ -1295,22 +1320,13 @@ function doSearch(){
         (skipped.length?" su "+skipped.join(" né su "):"")+'.'+extra+'</div>';
       return;
     }
-    searchWith(chain[i],q).then(function(hits){
-      if(stale()) return;
-      if(!hits.length){ skipped.push(PNAME[chain[i]]); return attempt(i+1) }
-      show(hits,skipped);
-    }).catch(function(err){
-      if(stale()) return;
-      skipped.push(PNAME[chain[i]]+(String(err.message)==="401"?" (chiave non valida)":" (non raggiungibile)"));
-      attempt(i+1);
-    });
-  }
+    show(vis.slice(0,30), skipped);
+  });
 
   function show(hits,skip){
     lastHits=hits;
     var head = skip.length
-      ? '<div class="empty" style="text-align:left">Niente su '+esc(skip.join(", "))+
-        ', questi arrivano da '+PNAME[hits[0].p]+'.</div>'
+      ? '<div class="empty" style="text-align:left">Senza risultati da: '+esc(skip.join(", "))+'.</div>'
       : "";
     res.innerHTML = head + hits.map(function(h,i){
       var lk=webUrl({src:{p:h.p,id:h.id},title:h.title});
@@ -1325,8 +1341,6 @@ function doSearch(){
         '</div>';
     }).join("");
   }
-
-  attempt(0);
 }
 document.getElementById("sq").addEventListener("input",function(){ liveSearch() });
 document.getElementById("sq").addEventListener("keydown",function(e){ if(e.key==="Enter") liveSearch(true) });
@@ -2154,6 +2168,97 @@ document.getElementById("bSync").onclick=function(){
     el.appendChild(a);
   });
 })();
+
+/* ============ consigli ============
+   1) "📤" sulla scheda: apre WhatsApp con titolo, anno, voto e link alla scheda pubblica
+   2) "✨ Consigli": titoli che TMDb associa alle serie finite o in pari che hai votato 4 o più.
+      Si usa solo ciò che hai già in lista; nessun dato personale va a TMDb. */
+function tmdbIdOf(s){ return (s.src&&s.src.p==="tmdb")?s.src.id:((s.meta&&s.meta.id)?s.meta.id:null) }
+function consigliaWA(s){
+  var lk=webUrl(s);
+  var voto=s.rating?(s.rating>=6?"5+ (epica)":s.rating+"/5"):"";
+  var testo="📺 Ti consiglio «"+s.title+"»"+(s.year?" ("+s.year+")":"")+
+    (voto?"\nIo la do "+voto+" ★":"")+"\n"+lk.href;
+  window.open("https://wa.me/?text="+encodeURIComponent(testo),"_blank","noopener");
+}
+function normTit(t){ return String(t||"").toLowerCase().replace(/[^a-z0-9àèéìòù]+/g," ").trim() }
+/* id TMDb di una serie: quello salvato, oppure cercato per titolo (e anno, se c'è).
+   Il risultato resta in memoria per questa visita: non viene salvato nei dati. */
+function idTmdbPer(s){
+  var id=tmdbIdOf(s); if(id) return Promise.resolve(id);
+  return searchTmdb(s.title).then(function(l){
+    var t=normTit(s.title);
+    var uguale=l.filter(function(r){ return normTit(r.title)===t && (!s.year || r.year===String(s.year)) });
+    var stessoAnno=l.filter(function(r){ return s.year && r.year===String(s.year) });
+    var pick=uguale[0]||(stessoAnno.length===1?stessoAnno[0]:null);
+    return pick?pick.id:null;
+  }).catch(function(){ return null });
+}
+function consigli(){
+  var hint=document.getElementById("recHint"), list=document.getElementById("recList");
+  document.getElementById("ovRec").classList.add("on");
+  var fonti=db.shows.filter(function(s){
+    return (s.status==="done"||s.status==="uptodate") && !isDropped(s) && (s.rating||0)>=4;
+  }).sort(function(a,b){ return (b.rating||0)-(a.rating||0) }).slice(0,8);
+  if(!fonti.length){
+    hint.textContent="Dai un voto da 4 in su ad almeno una serie finita o in pari: da lì nascono i consigli.";
+    list.innerHTML=""; return;
+  }
+  hint.textContent="Cerco titoli simili a: "+fonti.map(function(s){ return s.title }).join(", ")+"…";
+  list.innerHTML='<div class="empty">Cerco…</div>';
+  var k=encodeURIComponent(tmdbKey());
+  var esclusi={}; db.shows.forEach(function(s){ var id=tmdbIdOf(s); if(id) esclusi[id]=1 });
+  var punti={}, motivi={};
+  var vuoto={results:[]};
+  Promise.all(fonti.map(function(s){ return idTmdbPer(s).then(function(id){ return {s:s,id:id} }) }))
+  .then(function(coppie){
+    coppie=coppie.filter(function(c){ return c.id });
+    if(!coppie.length){ throw new Error("nessun id") }
+    coppie.forEach(function(c){ esclusi[c.id]=1 });
+    return Promise.all(coppie.map(function(c){
+      var w=Math.min(c.s.rating,5)/5;
+      return Promise.all([
+        getJSON("https://api.themoviedb.org/3/tv/"+c.id+"/recommendations?language=it-IT&api_key="+k).catch(function(){ return vuoto }),
+        getJSON("https://api.themoviedb.org/3/tv/"+c.id+"/similar?language=it-IT&api_key="+k).catch(function(){ return vuoto })
+      ]).then(function(rs){
+        rs.forEach(function(d){
+          (d.results||[]).slice(0,10).forEach(function(r){
+            if(esclusi[r.id]) return;
+            punti[r.id]=(punti[r.id]||0)+w;
+            if(!motivi[r.id]) motivi[r.id]={r:r,da:[]};
+            if(motivi[r.id].da.indexOf(c.s.title)<0) motivi[r.id].da.push(c.s.title);
+          });
+        });
+      });
+    }));
+  }).then(function(){
+    var top=Object.keys(punti).sort(function(a,b){ return punti[b]-punti[a] }).slice(0,12);
+    if(!top.length){ hint.textContent=""; list.innerHTML='<div class="empty">Nessun suggerimento nuovo per ora.</div>'; return }
+    hint.textContent="Titoli che non hai ancora in lista, dal più vicino ai tuoi gusti.";
+    list.innerHTML=top.map(function(id){
+      var m=motivi[id], r=m.r;
+      return '<div class="ri">'+
+        '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
+        '<span style="flex:1; min-width:0"><span class="n">'+esc(r.name||"")+'</span><br>'+
+        '<span class="s">'+esc((r.first_air_date||"").slice(0,4)||"—")+' · simile a '+esc(m.da.slice(0,2).join(", "))+'</span></span>'+
+        '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></div>';
+    }).join("");
+  }).catch(function(){ hint.textContent=""; list.innerHTML='<div class="empty">Non trovo abbastanza serie su TMDb per i consigli. Prova con titoli in inglese o aggiungi la serie dalla ricerca.</div>' });
+}
+document.getElementById("bRec").onclick=consigli;
+document.getElementById("recClose").onclick=function(){ document.getElementById("ovRec").classList.remove("on") };
+document.getElementById("ovRec").addEventListener("click",function(e){ if(e.target===this) this.classList.remove("on") });
+document.addEventListener("click",function(ev){
+  var sh=ev.target.closest("[data-a='share']");
+  if(sh){ var s0=find(sh.dataset.i); if(s0) consigliaWA(s0); return }
+  var ad=ev.target.closest("[data-recadd]");
+  if(ad){
+    ad.disabled=true; ad.textContent="Scarico…";
+    fetchShow({p:"tmdb",id:Number(ad.dataset.recadd)}).then(function(o){
+      document.getElementById("ovRec").classList.remove("on"); addShow(o);
+    }).catch(function(){ ad.disabled=false; ad.textContent="+ Aggiungi"; toast("Impossibile scaricare gli episodi") });
+  }
+});
 
 /* ============ avvio ============ */
 document.getElementById("q").addEventListener("input",render);
