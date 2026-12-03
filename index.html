@@ -334,7 +334,7 @@
         E sai sempre quando esce la prossima.</div>
       <div><b>I dati li prendi dai database veri</b>
         Cerchi il titolo, anche in italiano, e stagioni ed episodi arrivano da soli
-        da TMDb, TVmaze o IMDb. Niente da scrivere a mano.</div>
+        da database pubblici specializzati. Niente da scrivere a mano.</div>
       <div><b>Su tutti i tuoi dispositivi</b>
         Le serie stanno sul tuo account, non sul telefono: le ritrovi identiche
         ovunque, e puoi scaricarti una copia di tutto quando vuoi.</div>
@@ -403,32 +403,9 @@
     <h2>Aggiungi una serie</h2>
     <div class="rowf">
       <input id="sq" class="fld" placeholder="Scrivi il titolo, i risultati arrivano da soli…" autocomplete="off">
-      <select id="prov" class="fld" style="flex:none; max-width:150px" title="Fonte da interrogare per prima">
-        <option value="tmdb">TMDb · italiano</option>
-        <option value="tvmaze">TVmaze</option>
-        <option value="omdb">IMDb · via OMDb</option>
-      </select>
-      <button class="btn" id="bKeys" style="flex:none" title="Chiavi delle fonti">⚙ Chiavi</button>
     </div>
     <div class="res" id="res"></div>
     <div class="hint" id="hintProv"></div>
-    <div id="keyBox" hidden>
-      <label>Chiavi delle fonti — tutte e tre sono già attive per tutti</label>
-      <div class="rowf" style="margin-bottom:6px">
-        <input id="tmdbKey" class="fld" placeholder="chiave TMDb tua · facoltativa" autocomplete="off">
-      </div>
-      <div class="rowf">
-        <input id="omdbKey" class="fld" placeholder="chiave OMDb tua · facoltativa" autocomplete="off">
-        <button class="btn" id="bKey" style="flex:none">Salva</button>
-      </div>
-      <div class="hint">
-        Non devi inserire niente: il sito usa già le sue chiavi e cerca in italiano.
-        Questi campi servono solo se vuoi usare una chiave tua — per esempio se fai
-        molte ricerche e quella condivisa raggiunge il limite giornaliero.
-        Resta su questo dispositivo e non finisce nei backup; svuotando il campo
-        si torna a quella condivisa.
-      </div>
-    </div>
     <div class="mact">
       <button class="btn gh" id="bManualToggle" title="Solo se la serie non esiste in nessun database">Non la trovo</button>
       <span class="sp"></span>
@@ -872,17 +849,15 @@ document.getElementById("bMenu").onclick=function(){
 
 /* scheda della serie sul sito di origine */
 function webUrl(s){
-  if(s.meta && s.meta.p==="tmdb")   // scheda in italiano, quando c'è
-    return { href:"https://www.themoviedb.org/tv/"+s.meta.id+"?language=it-IT", tip:"Apri la scheda su TMDb" };
+  // la scheda migliore disponibile: TMDb in italiano, poi IMDb, poi TVmaze
+  var tm=(s.meta&&s.meta.id)||(s.src&&s.src.p==="tmdb"&&s.src.id);
+  if(tm) return { href:"https://www.themoviedb.org/tv/"+tm+"?language=it-IT", tip:"Apri la scheda" };
   if(s.src && s.src.p==="omdb")
-    return { href:"https://www.imdb.com/title/"+s.src.id+"/", tip:"Apri la scheda su IMDb" };
-  if(s.src && s.src.p==="tmdb")
-    return { href:"https://www.themoviedb.org/tv/"+s.src.id+"?language=it-IT", tip:"Apri la scheda su TMDb" };
+    return { href:"https://www.imdb.com/title/"+s.src.id+"/", tip:"Apri la scheda" };
   if(s.src && s.src.p==="tvmaze")
-    return { href:"https://www.tvmaze.com/shows/"+s.src.id, tip:"Apri la scheda su TVmaze" };
-  // serie senza corrispondenza nei database: IMDb ha la copertura più ampia
+    return { href:"https://www.tvmaze.com/shows/"+s.src.id, tip:"Apri la scheda" };
   return { href:"https://www.imdb.com/find/?s=tt&ttype=tv&q="+encodeURIComponent(s.title),
-           tip:"Cerca «"+s.title+"» su IMDb" };
+           tip:"Cerca «"+s.title+"»" };
 }
 
 /* voto da 1 a 5 stelle, più un 6° livello "5+" per le serie epiche.
@@ -998,7 +973,7 @@ function detailHtml(s){
       return '<option value="'+o[0]+'"'+(String(o[0])===String(cur)?' selected':'')+'>'+o[1]+'</option>';
     }).join("")+'</select>';
   }
-  var fonte = s.pstat ? "La fonte la dà "+(PSTAT[s.pstat]||s.pstat)+"."
+  var fonte = s.pstat ? "Stato: "+(PSTAT[s.pstat]||s.pstat)+"."
                       : "Stato di produzione non noto.";
   return '<div class="det">'+
     '<label>Titolo</label>'+
@@ -1018,7 +993,7 @@ function detailHtml(s){
     '<textarea class="fld" rows="2" data-f="note" data-i="'+s.id+'" '+
       'placeholder="es. mollata a metà stagione 3">'+esc(s.note||"")+'</textarea>'+
     (s.src?'<div class="acts"><button class="btn sm" data-a="sync" data-i="'+s.id+
-      '">⟳ Aggiorna dalla fonte</button>'+
+      '">⟳ Aggiorna episodi</button>'+
       (s.meta?'<button class="btn sm" data-a="relink" data-i="'+s.id+
       '" title="Se titolo, locandina o piattaforme sono di un\'altra serie">⟲ Ricollega</button>':'')+
       '</div>':'')+
@@ -1080,7 +1055,7 @@ document.addEventListener("click",function(ev){
     // dimentica la scheda TMDb agganciata e la ricerca da capo, con il controllo di coerenza
     s.meta=null; s.piatt=null; s.piattLink=""; tocca(s,false);
     b.textContent="…";
-    syncShow(s).then(function(){ render(); toast(s.meta?"Ricollegata a «"+s.title+"»":"Nessuna scheda TMDb coerente trovata") })
+    syncShow(s).then(function(){ render(); toast(s.meta?"Ricollegata a «"+s.title+"»":"Nessuna scheda coerente trovata") })
       .catch(function(){ render(); toast("Ricollegamento non riuscito") });
     return;
   }
@@ -1153,10 +1128,6 @@ function openAdd(){
   document.getElementById("sq").value="";
   document.getElementById("res").innerHTML="";
   document.getElementById("mManual").hidden=true;
-  document.getElementById("prov").value=cfg.prov||"tmdb";
-  document.getElementById("tmdbKey").value=cfg.tmdbKey||"";
-  document.getElementById("omdbKey").value=cfg.omdbKey||"";
-  document.getElementById("keyBox").hidden=true;   // si apre solo col tasto ⚙ Chiavi
   syncProvUI();
   setTimeout(function(){ document.getElementById("sq").focus() },60);
 }
@@ -1176,11 +1147,10 @@ document.getElementById("bManualToggle").onclick=function(){
    TVmaze : pubblico, nessuna registrazione, titoli in lingua originale
    TMDb   : titoli di serie ed episodi in italiano, richiede una chiave gratuita
 ----------------------------------------------------------------------- */
-var provSel=document.getElementById("prov"), keyBox=document.getElementById("keyBox"),
-    hintProv=document.getElementById("hintProv"), lastHits=[];
+var hintProv=document.getElementById("hintProv"), lastHits=[];
 
 function getJSON(u){ return fetch(u).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json() }) }
-function provider(){ return provSel.value }
+function provider(){ return "tmdb" }   // la fonte la sceglie il sito, non l'utente
 /* Chiavi condivise: valgono per tutti gli utenti del sito, così la ricerca in
    italiano funziona senza che nessuno debba registrarsi da nessuna parte.
    Chi ne inserisce una propria dal pannello ⚙ sostituisce quella condivisa. */
@@ -1189,31 +1159,13 @@ var OMDB_COMUNE="79592d63";
 function tmdbKey(){ return cfg.tmdbKey || TMDB_COMUNE }
 function omdbKey(){ return cfg.omdbKey || OMDB_COMUNE }
 function tmdbImg(p){ return p?"https://image.tmdb.org/t/p/w154"+p:"" }
-var ALLP=["tmdb","tvmaze","omdb"];
+var ALLP=["tmdb","tvmaze","omdb"];   // ordine di ricerca: italiano prima
 function hasKey(p){ return p==="tmdb"?!!tmdbKey() : p==="omdb"?!!omdbKey() : true }
 
 var PNAME={tmdb:"TMDb",tvmaze:"TVmaze",omdb:"IMDb"};
 /* ordine di interrogazione: la principale, poi le altre disponibili, in automatico */
-function order(){
-  var p=provider();
-  return [p].concat(ALLP.filter(function(x){ return x!==p })).filter(hasKey);
-}
-function syncProvUI(){
-  var ch=order();
-  hintProv.innerHTML = "Cerca su <b>"+ch.map(function(p){ return PNAME[p] }).join(" → ")+
-    "</b>, passando alla successiva da sola se la prima non trova nulla.";
-}
-provSel.onchange=function(){ cfg.prov=provider(); saveCfg(); syncProvUI(); liveSearch(true) };
-document.getElementById("bKeys").onclick=function(){
-  var k=document.getElementById("keyBox"); k.hidden=!k.hidden;
-};
-document.getElementById("bKey").onclick=function(){
-  cfg.tmdbKey=document.getElementById("tmdbKey").value.trim();
-  cfg.omdbKey=document.getElementById("omdbKey").value.trim();
-  saveCfg(); syncProvUI();
-  document.getElementById("keyBox").hidden=true;
-  toast("Chiavi salvate"); liveSearch(true);
-};
+function order(){ return ALLP.filter(hasKey) }
+function syncProvUI(){ hintProv.textContent="" }
 
 /* --- ricerca --- */
 function searchTvmaze(q){
@@ -1293,7 +1245,7 @@ function doSearch(){
   var q=document.getElementById("sq").value.trim(), res=document.getElementById("res");
   if(q.length<2){ res.innerHTML=""; return }
   var chain=order(), mine=q;
-  res.innerHTML='<div class="empty">Cerco su '+chain.map(function(p){ return PNAME[p] }).join(", ")+'…</div>';
+  res.innerHTML='<div class="empty">Cerco…</div>';
 
   function stale(){ return document.getElementById("sq").value.trim()!==mine }
 
@@ -1306,8 +1258,7 @@ function doSearch(){
     if(stale()) return;
     var vis=[], seen={}, skipped=[];
     rs.forEach(function(r){
-      if(!r.ok){ skipped.push(PNAME[r.p]+(String(r.err.message)==="401"?" (chiave non valida)":" (non raggiungibile)")); return }
-      if(!r.hits.length){ skipped.push(PNAME[r.p]); return }
+      if(!r.ok || !r.hits.length) return;
       r.hits.forEach(function(h){
         var k=normTit(h.title)+"|"+(h.year||"");
         if(seen[k]) return;
@@ -1315,31 +1266,24 @@ function doSearch(){
       });
     });
     if(!vis.length){
-      var extra = !tmdbKey()
-        ? "<br>Senza TMDb si cerca solo per titolo originale: prova con quello, oppure premi ⚙ e aggiungi la chiave."
-        : "";
-      res.innerHTML='<div class="empty">Nessun risultato'+
-        (skipped.length?" su "+skipped.join(" né su "):"")+'.'+extra+'</div>';
+      res.innerHTML='<div class="empty">Nessun risultato: prova con un altro titolo, anche in inglese.</div>';
       return;
     }
-    show(vis.slice(0,30), skipped);
+    show(vis.slice(0,30));
   });
 
-  function show(hits,skip){
+  function show(hits){
     lastHits=hits;
-    var head = skip.length
-      ? '<div class="empty" style="text-align:left">Senza risultati da: '+esc(skip.join(", "))+'.</div>'
-      : "";
-    res.innerHTML = head + hits.map(function(h,i){
+    res.innerHTML = hits.map(function(h,i){
       var lk=webUrl({src:{p:h.p,id:h.id},title:h.title});
       return '<div class="ri" data-hit="'+i+'" role="button" tabindex="0" title="Aggiungi alla lista">'+
         '<img src="'+esc(h.poster)+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
         '<span style="flex:1; min-width:0"><span class="n">'+esc(h.title)+
-        '<span class="src '+h.p+'">'+PNAME[h.p]+'</span></span><br>'+
+        '</span><br>'+
         (h.orig?'<span class="s" style="color:var(--txt)">titolo originale: '+esc(h.orig)+'</span><br>':'')+
         '<span class="s">'+esc(h.sub)+'</span></span>'+
         '<a class="info" href="'+esc(lk.href)+'" target="_blank" rel="noopener noreferrer"'+
-          ' title="'+esc(lk.tip)+' senza aggiungerla">↗ Info</a>'+
+          ' title="Apri la scheda senza aggiungerla">↗ Info</a>'+
         '</div>';
     }).join("");
   }
@@ -1846,11 +1790,11 @@ document.getElementById("bRef").onclick=function(){
           (nuovi?nuovi+" episodi nuovi":"Nessun episodio nuovo")+
           (stati.length?" · "+stati.length+" stati di produzione corretti":"")+
         '</span><br><span class="s">'+
-          (titoli.length?titoli.length+" titoli aggiornati da TMDb":"Nessun titolo cambiato")+
+          (titoli.length?titoli.length+" titoli aggiornati":"Nessun titolo cambiato")+
         '</span></span></div>'+
         blk("Doppioni uniti",fuse.map(function(x){
               return x.titolo+(x.visti?" ("+x.visti+" ep trasferiti nella scheda rimasta)":"") }))+
-        blk("Scollegate da una scheda TMDb sbagliata",scollegate)+
+        blk("Scollegate da una scheda sbagliata",scollegate)+
         blk("Stato di produzione corretto",stati)+
         blk("Episodi nuovi",nuoviEp)+
         blk("Hanno cambiato colonna",cambiate)+
@@ -2180,7 +2124,7 @@ function consigliaWA(s){
   var lk=webUrl(s);
   var voto=s.rating?(s.rating>=6?"5+ (epica)":s.rating+"/5"):"";
   var testo="📺 Ti consiglio «"+s.title+"»"+(s.year?" ("+s.year+")":"")+
-    (voto?"\nIo la do "+voto+" ★":"")+"\n"+lk.href;
+    (voto?"\nPer me è "+voto+" ★":"")+"\n"+lk.href;
   window.open("https://wa.me/?text="+encodeURIComponent(testo),"_blank","noopener");
 }
 function normTit(t){ return String(t||"").toLowerCase().replace(/[^a-z0-9àèéìòù]+/g," ").trim() }
@@ -2257,7 +2201,7 @@ function consigli(){
         '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
         '<span style="flex:1; min-width:0"><span class="n">'+esc(r.name||"")+'</span><br>'+
         '<span class="s">'+esc((r.first_air_date||"").slice(0,4)||"—")+' · simile a '+esc((r.da||[]).slice(0,2).join(", "))+'</span></span>'+
-        '<span style="display:flex; gap:6px; flex:none"><a class="info" href="https://www.themoviedb.org/tv/'+r.id+'?language=it-IT" target="_blank" rel="noopener noreferrer" title="Apri la scheda su TMDb senza aggiungerla">↗ Info</a>'+
+        '<span style="display:flex; gap:6px; flex:none"><a class="info" href="https://www.themoviedb.org/tv/'+r.id+'?language=it-IT" target="_blank" rel="noopener noreferrer" title="Apri la scheda senza aggiungerla">↗ Info</a>'+
         '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></span></div>';
     }).join("");
   }).catch(function(){ hint.textContent=""; list.innerHTML='<div class="empty">Non trovo abbastanza serie su TMDb per i consigli. Prova con titoli in inglese o aggiungi la serie dalla ricerca.</div>' });
@@ -2288,10 +2232,6 @@ document.addEventListener("keydown",function(e){
   if(e.key==="Escape"){ ovAdd.classList.remove("on"); ovImp.classList.remove("on") }
 });
 loadCfg();
-document.getElementById("prov").value=cfg.prov||"tmdb";
-document.getElementById("tmdbKey").value=cfg.tmdbKey||"";
-document.getElementById("omdbKey").value=cfg.omdbKey||"";
-syncProvUI();
 loadSess();
 try{ var tsalv=localStorage.getItem(KEY+":tab"); if(COLS.indexOf(tsalv)>-1) tabAttiva=tsalv }catch(e){}
 try{
