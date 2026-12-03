@@ -1290,13 +1290,14 @@ function doSearch(){
     lastHits=hits;
     res.innerHTML = hits.map(function(h,i){
       var lk=webUrl({src:{p:h.p,id:h.id},title:h.title});
-      return '<div class="ri" data-hit="'+i+'" role="button" tabindex="0" title="Aggiungi alla lista">'+
+      return '<div class="ri">'+
         '<img src="'+esc(h.poster)+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
         '<span style="flex:1; min-width:0"><span class="n"'+(h.p==="tmdb"?' data-tt="'+h.id+'"':'')+'>'+esc(h.title)+
         '</span><br>'+
         (h.orig?'<span class="s" style="color:var(--txt)">titolo originale: '+esc(h.orig)+'</span><br>':'')+
         '<span class="s">'+esc(h.sub)+'</span></span>'+
-        '<button class="btn sm gh" data-hinfo="'+i+'" title="Confronta le schede, senza aggiungerla">↗ Info</button>'+
+        '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-hinfo="'+i+'" title="Confronta le schede, senza aggiungerla">↗ Info</button>'+
+        '<button class="btn sm" data-hitadd="'+i+'">+ Aggiungi</button></span>'+
         '</div>';
     }).join("");
   }
@@ -1368,9 +1369,9 @@ function fetchShow(src){
 
 document.getElementById("res").addEventListener("click",function(e){
   if(e.target.closest("a, [data-hinfo]")) return;   // ↗ Info apre le schede, non aggiunge
-  var b=e.target.closest("[data-hit]"); if(!b) return;
-  var h=lastHits[Number(b.dataset.hit)]; if(!h) return;
-  b.innerHTML='<span class="s">Scarico stagioni ed episodi…</span>';
+  var b=e.target.closest("[data-hitadd]"); if(!b) return;   // si aggiunge solo col pulsante, come nei consigli
+  var h=lastHits[Number(b.dataset.hitadd)]; if(!h) return;
+  var riga=b.closest(".ri"); if(riga) riga.innerHTML='<span class="s">Scarico stagioni ed episodi…</span>';
   fetchShow({p:h.p,id:h.id})
     .then(function(o){ if(!o.poster) o.poster=h.poster; addShow(o) })
     .catch(function(){ toast("Impossibile scaricare gli episodi"); doSearch() });
