@@ -390,7 +390,7 @@
   · <span title="Serve a capire se un dispositivo sta usando una versione vecchia">versione del 6 novembre 2026</span>
 </footer>
 
-<div class="ov" id="ovInfo">
+<div class="ov" id="ovInfo" style="z-index:70">
   <div class="modal">
     <h2 id="infoTit"></h2>
     <div class="res" id="infoList"></div>
@@ -2214,7 +2214,7 @@ function consigli(){
         '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
         '<span style="flex:1; min-width:0"><span class="n">'+esc(titoloLatino(r.name,r.original_name))+'</span><br>'+
         '<span class="s">'+esc((r.first_air_date||"").slice(0,4)||"—")+' · simile a '+esc((r.da||[]).slice(0,2).join(", "))+'</span></span>'+
-        '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-infoc="'+r.id+'" data-t="'+esc(titoloLatino(r.name,r.original_name))+'" title="Confronta le schede">↗ Info</button>'+
+        '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-infoc="'+r.id+'" data-t="'+esc(titoloLatino(r.name,r.original_name))+'" data-p="'+esc(r.poster_path||"")+'" data-y="'+esc((r.first_air_date||"").slice(0,4))+'" title="Confronta le schede">↗ Info</button>'+
         '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></span></div>';
     }).join("");
   }).catch(function(){ hint.textContent=""; list.innerHTML='<div class="empty">Non trovo abbastanza serie su TMDb per i consigli. Prova con titoli in inglese o aggiungi la serie dalla ricerca.</div>' });
@@ -2234,8 +2234,9 @@ document.addEventListener("click",function(ev){
   }
 });
 
-/* ↗ Info: sempre le tre schede, ciascuna col nome del sito e la lingua della pagina.
-   Se il sito non ha ancora la serie, il link porta alla ricerca su quel sito. */
+/* ↗ Info: sempre le tre schede, col nome del sito e la lingua della pagina.
+   Se il sito non ha ancora la serie, il link porta alla ricerca su quel sito.
+   Gli identificativi mancanti si cercano da soli (TMDb espone quelli di IMDb e TVmaze). */
 function schede(o){
   var q=encodeURIComponent(o.title);
   return [
@@ -2247,27 +2248,48 @@ function schede(o){
           : {nome:"Cerca su TVmaze (in inglese)", href:"https://www.tvmaze.com/search?q="+q}
   ];
 }
-function schedeDi(s){
-  return schede({ title:s.title,
+function risolviSchede(o){
+  if(!o.tm) return Promise.resolve(o);
+  return getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"/external_ids?api_key="+encodeURIComponent(tmdbKey())).then(function(e){
+    var r=Object.assign({},o,{imdb:o.imdb||e.imdb_id||""});
+    if(o.tvm || !e.tvdb_id) return r;
+    return getJSON("https://api.tvmaze.com/lookup/shows?thetvdb="+e.tvdb_id)
+      .then(function(sh){ r.tvm=sh.id; return r }).catch(function(){ return r });
+  }).catch(function(){ return o });
+}
+var pannelloChiave="";
+function disegnaPannello(o){
+  document.getElementById("infoTit").textContent=o.title;
+  var testata='<div class="ri" style="cursor:default; align-items:flex-start">'+
+    (o.poster?'<img src="'+esc(o.poster)+'" alt="" style="width:76px; height:108px; object-fit:cover; border-radius:8px" onerror="this.style.visibility=\'hidden\'">':'')+
+    '<span style="flex:1; min-width:0"><span class="n">'+esc(o.title)+'</span>'+
+    (o.year?'<br><span class="s">'+esc(o.year)+'</span>':'')+'</span></div>';
+  document.getElementById("infoList").innerHTML = testata + schede(o).map(function(x){
+    return '<a class="ri" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit"><span class="n">'+esc(x.nome)+'</span></a>';
+  }).join("");
+}
+function apriSchede(o){
+  pannelloChiave=(o.tm||"")+"|"+o.title;
+  var chiave=pannelloChiave;
+  disegnaPannello(o);
+  document.getElementById("ovInfo").classList.add("on");
+  risolviSchede(o).then(function(r){
+    if(pannelloChiave===chiave && document.getElementById("ovInfo").classList.contains("on")) disegnaPannello(r);
+  });
+}
+function apriInfo(s){
+  apriSchede({ title:s.title, year:s.year||"", poster:s.poster||"",
     tm:(s.meta&&s.meta.id)||(s.src&&s.src.p==="tmdb"&&s.src.id)||"",
     imdb:(s.src&&s.src.p==="omdb")?s.src.id:"",
     tvm:(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||"") });
 }
-function apriSchede(titolo,lista){
-  document.getElementById("infoTit").textContent=titolo;
-  document.getElementById("infoList").innerHTML=lista.map(function(x){
-    return '<a class="ri" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit"><span class="n">'+esc(x.nome)+'</span></a>';
-  }).join("");
-  document.getElementById("ovInfo").classList.add("on");
-}
-function apriInfo(s){ apriSchede(s.title, schedeDi(s)) }
 document.getElementById("infoClose").onclick=function(){ document.getElementById("ovInfo").classList.remove("on") };
 document.getElementById("ovInfo").addEventListener("click",function(e){ if(e.target===this) this.classList.remove("on") });
 document.addEventListener("click",function(ev){
   var b=ev.target.closest("[data-a='info']");
   if(b){ var s=find(b.dataset.i); if(s) apriInfo(s); return }
   var c=ev.target.closest("[data-infoc]");
-  if(c) apriSchede(c.dataset.t, schede({title:c.dataset.t, tm:c.dataset.infoc}));
+  if(c) apriSchede({ title:c.dataset.t, year:c.dataset.y||"", poster:c.dataset.p?tmdbImg(c.dataset.p):"", tm:c.dataset.infoc });
 });
 
 /* ============ avvio ============ */
