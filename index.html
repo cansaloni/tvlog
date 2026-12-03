@@ -2154,6 +2154,12 @@ function idTmdbPer(s){
     return pick?pick.id:null;
   }).catch(function(){ return null });
 }
+/* anno e nazione di produzione, come nei risultati della ricerca */
+function annoPaese(r){
+  var anno=(r.first_air_date||"").slice(0,4)||"—";
+  var paese=(r.origin_country&&r.origin_country[0])||"";
+  return paese ? anno+" · "+paese : anno;
+}
 function consigli(){
   var hint=document.getElementById("recHint"), list=document.getElementById("recList");
   document.getElementById("ovRec").classList.add("on");
@@ -2214,8 +2220,8 @@ function consigli(){
       return '<div class="ri">'+
         '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
         '<span style="flex:1; min-width:0"><span class="n" data-tt="'+r.id+'">'+esc(titoloLatino(r.name,r.original_name))+'</span><br>'+
-        '<span class="s">'+esc((r.first_air_date||"").slice(0,4)||"—")+' · simile a '+esc((r.da||[]).slice(0,2).join(", "))+'</span></span>'+
-        '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-infoc="'+r.id+'" data-t="'+esc(titoloLatino(r.name,r.original_name))+'" data-p="'+esc(r.poster_path||"")+'" data-y="'+esc((r.first_air_date||"").slice(0,4))+'" title="Confronta le schede">↗ Info</button>'+
+        '<span class="s">'+esc(annoPaese(r))+' · simile a '+esc((r.da||[]).slice(0,2).join(", "))+'</span></span>'+
+        '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-infoc="'+r.id+'" data-t="'+esc(titoloLatino(r.name,r.original_name))+'" data-p="'+esc(r.poster_path||"")+'" data-y="'+esc(annoPaese(r))+'" data-s="'+esc('simile a '+(r.da||[]).slice(0,2).join(", "))+'" title="Confronta le schede">↗ Info</button>'+
         '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></span></div>';
     }).join("");
     correggiTitoli();
@@ -2286,7 +2292,7 @@ function disegnaPannello(o){
   var testa='<div class="ri" style="cursor:default">'+
     (o.poster?'<img src="'+esc(o.poster)+'" alt="" style="width:56px; height:80px; object-fit:cover; border-radius:6px" onerror="this.style.visibility=\'hidden\'">':'')+
     '<span style="flex:1; min-width:0"><span class="n">'+esc(o.title)+'</span>'+
-    (o.year?'<br><span class="s">'+esc(o.year)+'</span>':'')+'</span></div>';
+    (o.year?'<br><span class="s">'+esc(o.year)+'</span>':'')+(o.extra?'<br><span class="s">'+esc(o.extra)+'</span>':'')+'</span></div>';
   var righe=schede(o).map(function(x){
     return '<a class="ri" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit">'+
       '<span style="flex:1; min-width:0"><span class="n">'+esc(x.nome)+'</span></span><span class="s">↗</span></a>';
@@ -2321,7 +2327,7 @@ document.addEventListener("click",function(ev){
     return;
   }
   var c=ev.target.closest("[data-infoc]");
-  if(c) apriSchede({ title:c.dataset.t, year:c.dataset.y||"", poster:c.dataset.p?tmdbImg(c.dataset.p):"", tm:c.dataset.infoc });
+  if(c) apriSchede({ title:c.dataset.t, year:c.dataset.y||"", extra:c.dataset.s||"", poster:c.dataset.p?tmdbImg(c.dataset.p):"", tm:c.dataset.infoc });
 });
 
 /* ============ avvio ============ */
