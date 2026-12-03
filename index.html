@@ -387,7 +387,7 @@
   <a href="https://www.justwatch.com" target="_blank" rel="noopener" style="color:#6b7888">JustWatch</a>
   via TMDb.<br>
   Segnalazioni e suggerimenti: <span class="posta"></span>
-  · <span title="Serve a capire se un dispositivo sta usando una versione vecchia">versione del 6 novembre 2026</span>
+  · <span title="Serve a capire se un dispositivo sta usando una versione vecchia">versione del 3 dicembre 2026 · b</span>
 </footer>
 
 <div class="ov" id="ovInfo" style="z-index:70">
@@ -1196,7 +1196,7 @@ function searchTmdb(q){
                  encodeURIComponent(tmdbKey())+"&query="+encodeURIComponent(q)).then(function(d){
     return (d.results||[]).slice(0,14).map(function(r){
       var orig=(r.original_name&&r.original_name!==r.name)?r.original_name:"";
-      return { p:"tmdb", id:r.id, title:titoloLatino(r.name,r.original_name), orig:orig, year:(r.first_air_date||"").slice(0,4),
+      return { p:"tmdb", id:r.id, title:titoloLatino(r.name,r.original_name), orig:orig, year:(r.first_air_date||"").slice(0,4), paese:(r.origin_country||[])[0]||"",
                poster:tmdbImg(r.poster_path),
                sub:[(r.first_air_date||"").slice(0,4)||"—",(r.origin_country||[])[0]].filter(Boolean).join(" · ") };
     });
@@ -2265,11 +2265,15 @@ function risolviSchede(o){
   var tr=getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"/translations?api_key="+k).catch(function(){ return {translations:[]} });
   // il titolo del pannello: se è in caratteri non latini, quello inglese di TMDb
   var en=nonLatino(o.title) ? getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"?language=en-US&api_key="+k).catch(function(){ return {} }) : Promise.resolve({});
-  return Promise.all([ext,tr,en]).then(function(rs){
+  var dt=getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"?language=it-IT&api_key="+k).catch(function(){ return {} });
+  return Promise.all([ext,tr,en,dt]).then(function(rs){
     var e=rs[0], t=rs[1], nome=rs[2];
     var it=(t.translations||[]).some(function(x){ return x.iso_639_1==="it" && x.data && x.data.name && x.data.overview });
     var titolo=(nome&&nome.name&&!nonLatino(nome.name))?nome.name:o.title;
-    var r=Object.assign({},o,{imdb:o.imdb||e.imdb_id||"", tmIt:it, title:titolo});
+    var det=(rs[3]||{});
+    var paese=o.paese||((det.origin_country||[])[0])||"";
+    var anno=o.year||(det.first_air_date||"").slice(0,4);
+    var r=Object.assign({},o,{imdb:o.imdb||e.imdb_id||"", tmIt:it, title:titolo, paese:paese, year:anno});
     if(o.tvm || !e.tvdb_id) return r;
     return getJSON("https://api.tvmaze.com/lookup/shows?thetvdb="+e.tvdb_id)
       .then(function(sh){ r.tvm=sh.id; return r }).catch(function(){ return r });
@@ -2289,10 +2293,12 @@ function correggiTitoli(){
 var pannelloChiave="";
 function disegnaPannello(o){
   document.getElementById("infoTit").textContent="Schede della serie";
+  var riga=o.year||"";
+  if(o.paese && riga.indexOf(o.paese)<0) riga = riga ? riga+" · "+o.paese : o.paese;
   var testa='<div class="ri" style="cursor:default">'+
     (o.poster?'<img src="'+esc(o.poster)+'" alt="" style="width:56px; height:80px; object-fit:cover; border-radius:6px" onerror="this.style.visibility=\'hidden\'">':'')+
     '<span style="flex:1; min-width:0"><span class="n">'+esc(o.title)+'</span>'+
-    (o.year?'<br><span class="s">'+esc(o.year)+'</span>':'')+(o.extra?'<br><span class="s">'+esc(o.extra)+'</span>':'')+'</span></div>';
+    (riga?'<br><span class="s">'+esc(riga)+'</span>':'')+(o.extra?'<br><span class="s">'+esc(o.extra)+'</span>':'')+'</span></div>';
   var righe=schede(o).map(function(x){
     return '<a class="ri" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit">'+
       '<span style="flex:1; min-width:0"><span class="n">'+esc(x.nome)+'</span></span><span class="s">↗</span></a>';
@@ -2322,7 +2328,7 @@ document.addEventListener("click",function(ev){
   var hi=ev.target.closest("[data-hinfo]");
   if(hi){
     var h=lastHits[Number(hi.dataset.hinfo)]; if(!h) return;
-    apriSchede({ title:h.title, year:h.year||"", poster:h.poster||"",
+    apriSchede({ title:h.title, year:h.year||"", paese:h.paese||"", poster:h.poster||"",
       tm:h.p==="tmdb"?h.id:"", tvm:h.p==="tvmaze"?h.id:"", imdb:h.p==="omdb"?h.id:"" });
     return;
   }
