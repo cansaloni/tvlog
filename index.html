@@ -2214,7 +2214,7 @@ function consigli(){
         '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
         '<span style="flex:1; min-width:0"><span class="n">'+esc(titoloLatino(r.name,r.original_name))+'</span><br>'+
         '<span class="s">'+esc((r.first_air_date||"").slice(0,4)||"—")+' · simile a '+esc((r.da||[]).slice(0,2).join(", "))+'</span></span>'+
-        '<span style="display:flex; gap:6px; flex:none"><a class="info" href="https://www.themoviedb.org/tv/'+r.id+'?language=it-IT" target="_blank" rel="noopener noreferrer" title="Apri la scheda senza aggiungerla">↗ Info</a>'+
+        '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-infoc="'+r.id+'" data-t="'+esc(titoloLatino(r.name,r.original_name))+'" title="Confronta le schede">↗ Info</button>'+
         '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></span></div>';
     }).join("");
   }).catch(function(){ hint.textContent=""; list.innerHTML='<div class="empty">Non trovo abbastanza serie su TMDb per i consigli. Prova con titoli in inglese o aggiungi la serie dalla ricerca.</div>' });
@@ -2234,30 +2234,40 @@ document.addEventListener("click",function(ev){
   }
 });
 
-/* ↗ Info: le schede disponibili per la serie, una per riga, con nomi semplici */
-function schedeDi(s){
-  var out=[], vista={};
-  function aggiungi(nome,href){ if(vista[href]) return; vista[href]=1; out.push({nome:nome,href:href}) }
-  var tm=(s.meta&&s.meta.id)||(s.src&&s.src.p==="tmdb"&&s.src.id);
-  if(tm) aggiungi("Scheda in italiano","https://www.themoviedb.org/tv/"+tm+"?language=it-IT");
-  if(s.src && s.src.p==="omdb") aggiungi("Scheda IMDb","https://www.imdb.com/title/"+s.src.id+"/");
-  var tvm=(s.src&&s.src.p==="tvmaze")?s.src.id:s.tvmaze;
-  if(tvm) aggiungi("Scheda TVmaze","https://www.tvmaze.com/shows/"+tvm);
-  if(!out.length) aggiungi("Cerca su IMDb","https://www.imdb.com/find/?s=tt&ttype=tv&q="+encodeURIComponent(s.title));
-  return out;
+/* ↗ Info: sempre le tre schede, ciascuna col nome del sito e la lingua della pagina.
+   Se il sito non ha ancora la serie, il link porta alla ricerca su quel sito. */
+function schede(o){
+  var q=encodeURIComponent(o.title);
+  return [
+    o.tm ? {nome:"Scheda TMDb (in italiano)", href:"https://www.themoviedb.org/tv/"+o.tm+"?language=it-IT"}
+         : {nome:"Cerca su TMDb (in italiano)", href:"https://www.themoviedb.org/search/tv?query="+q+"&language=it-IT"},
+    o.imdb ? {nome:"Scheda IMDb (in inglese)", href:"https://www.imdb.com/title/"+o.imdb+"/"}
+           : {nome:"Cerca su IMDb (in inglese)", href:"https://www.imdb.com/find/?s=tt&ttype=tv&q="+q},
+    o.tvm ? {nome:"Scheda TVmaze (in inglese)", href:"https://www.tvmaze.com/shows/"+o.tvm}
+          : {nome:"Cerca su TVmaze (in inglese)", href:"https://www.tvmaze.com/search?q="+q}
+  ];
 }
-function apriInfo(s){
-  document.getElementById("infoTit").textContent=s.title;
-  document.getElementById("infoList").innerHTML=schedeDi(s).map(function(x){
+function schedeDi(s){
+  return schede({ title:s.title,
+    tm:(s.meta&&s.meta.id)||(s.src&&s.src.p==="tmdb"&&s.src.id)||"",
+    imdb:(s.src&&s.src.p==="omdb")?s.src.id:"",
+    tvm:(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||"") });
+}
+function apriSchede(titolo,lista){
+  document.getElementById("infoTit").textContent=titolo;
+  document.getElementById("infoList").innerHTML=lista.map(function(x){
     return '<a class="ri" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit"><span class="n">'+esc(x.nome)+'</span></a>';
   }).join("");
   document.getElementById("ovInfo").classList.add("on");
 }
+function apriInfo(s){ apriSchede(s.title, schedeDi(s)) }
 document.getElementById("infoClose").onclick=function(){ document.getElementById("ovInfo").classList.remove("on") };
 document.getElementById("ovInfo").addEventListener("click",function(e){ if(e.target===this) this.classList.remove("on") });
 document.addEventListener("click",function(ev){
-  var b=ev.target.closest("[data-a='info']"); if(!b) return;
-  var s=find(b.dataset.i); if(s) apriInfo(s);
+  var b=ev.target.closest("[data-a='info']");
+  if(b){ var s=find(b.dataset.i); if(s) apriInfo(s); return }
+  var c=ev.target.closest("[data-infoc]");
+  if(c) apriSchede(c.dataset.t, schede({title:c.dataset.t, tm:c.dataset.infoc}));
 });
 
 /* ============ avvio ============ */
