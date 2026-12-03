@@ -390,6 +390,13 @@
   · <span title="Serve a capire se un dispositivo sta usando una versione vecchia">versione del 6 novembre 2026</span>
 </footer>
 
+<div class="ov" id="ovInfo">
+  <div class="modal">
+    <h2 id="infoTit"></h2>
+    <div class="res" id="infoList"></div>
+    <div class="mact"><span class="sp"></span><button class="btn gh" id="infoClose">Chiudi</button></div>
+  </div>
+</div>
 <div class="ov" id="ovRec">
   <div class="modal">
     <h2>Potrebbero piacerti</h2>
@@ -942,8 +949,7 @@ function card(s){
   }
   acts+='<button class="btn sm gh" data-a="edit" data-i="'+s.id+'">'+(s.openDet?"▴ Dettagli":"▾ Dettagli")+'</button>';
   var lk=webUrl(s);
-  acts+='<a class="info" href="'+esc(lk.href)+'" target="_blank" rel="noopener noreferrer"'+
-        ' title="'+esc(lk.tip)+'">↗ Info</a>';
+  acts+='<button class="btn sm gh" data-a="info" data-i="'+s.id+'" title="Apri le schede di questa serie">↗ Info</button>';
 
   var col=isDropped(s) ? "var(--drop)"      // mollata: barra arancione sul progresso reale
         : ({done:"var(--ok)",watching:"var(--warn)",plan:"var(--plan)",uptodate:"var(--acc)"}[s.status]||"var(--acc)");
@@ -1168,6 +1174,13 @@ function order(){ return ALLP.filter(hasKey) }
 function syncProvUI(){ hintProv.textContent="" }
 
 /* --- ricerca --- */
+/* TMDb, senza un titolo in italiano, restituisce quello originale, anche in
+   cinese o giapponese: se così è, si mostra il titolo originale in caratteri latini */
+function titoloLatino(nome,orig){
+  var nonLatino=/[\u0370-\u03FF\u0400-\u04FF\u0590-\u06FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]/;
+  if(!nonLatino.test(nome||"")) return nome||"";
+  return (orig && !nonLatino.test(orig)) ? orig : (nome||"");
+}
 function searchTvmaze(q){
   return getJSON("https://api.tvmaze.com/search/shows?q="+encodeURIComponent(q)).then(function(l){
     return (l||[]).slice(0,14).map(function(x){
@@ -1183,7 +1196,7 @@ function searchTmdb(q){
                  encodeURIComponent(tmdbKey())+"&query="+encodeURIComponent(q)).then(function(d){
     return (d.results||[]).slice(0,14).map(function(r){
       var orig=(r.original_name&&r.original_name!==r.name)?r.original_name:"";
-      return { p:"tmdb", id:r.id, title:r.name, orig:orig, year:(r.first_air_date||"").slice(0,4),
+      return { p:"tmdb", id:r.id, title:titoloLatino(r.name,r.original_name), orig:orig, year:(r.first_air_date||"").slice(0,4),
                poster:tmdbImg(r.poster_path),
                sub:[(r.first_air_date||"").slice(0,4)||"—",(r.origin_country||[])[0]].filter(Boolean).join(" · ") };
     });
@@ -2199,7 +2212,7 @@ function consigli(){
     list.innerHTML=scelti.map(function(r){
       return '<div class="ri">'+
         '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
-        '<span style="flex:1; min-width:0"><span class="n">'+esc(r.name||"")+'</span><br>'+
+        '<span style="flex:1; min-width:0"><span class="n">'+esc(titoloLatino(r.name,r.original_name))+'</span><br>'+
         '<span class="s">'+esc((r.first_air_date||"").slice(0,4)||"—")+' · simile a '+esc((r.da||[]).slice(0,2).join(", "))+'</span></span>'+
         '<span style="display:flex; gap:6px; flex:none"><a class="info" href="https://www.themoviedb.org/tv/'+r.id+'?language=it-IT" target="_blank" rel="noopener noreferrer" title="Apri la scheda senza aggiungerla">↗ Info</a>'+
         '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></span></div>';
@@ -2219,6 +2232,32 @@ document.addEventListener("click",function(ev){
       document.getElementById("ovRec").classList.remove("on"); addShow(o);
     }).catch(function(){ ad.disabled=false; ad.textContent="+ Aggiungi"; toast("Impossibile scaricare gli episodi") });
   }
+});
+
+/* ↗ Info: le schede disponibili per la serie, una per riga, con nomi semplici */
+function schedeDi(s){
+  var out=[], vista={};
+  function aggiungi(nome,href){ if(vista[href]) return; vista[href]=1; out.push({nome:nome,href:href}) }
+  var tm=(s.meta&&s.meta.id)||(s.src&&s.src.p==="tmdb"&&s.src.id);
+  if(tm) aggiungi("Scheda in italiano","https://www.themoviedb.org/tv/"+tm+"?language=it-IT");
+  if(s.src && s.src.p==="omdb") aggiungi("Scheda IMDb","https://www.imdb.com/title/"+s.src.id+"/");
+  var tvm=(s.src&&s.src.p==="tvmaze")?s.src.id:s.tvmaze;
+  if(tvm) aggiungi("Scheda TVmaze","https://www.tvmaze.com/shows/"+tvm);
+  if(!out.length) aggiungi("Cerca su IMDb","https://www.imdb.com/find/?s=tt&ttype=tv&q="+encodeURIComponent(s.title));
+  return out;
+}
+function apriInfo(s){
+  document.getElementById("infoTit").textContent=s.title;
+  document.getElementById("infoList").innerHTML=schedeDi(s).map(function(x){
+    return '<a class="ri" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit"><span class="n">'+esc(x.nome)+'</span></a>';
+  }).join("");
+  document.getElementById("ovInfo").classList.add("on");
+}
+document.getElementById("infoClose").onclick=function(){ document.getElementById("ovInfo").classList.remove("on") };
+document.getElementById("ovInfo").addEventListener("click",function(e){ if(e.target===this) this.classList.remove("on") });
+document.addEventListener("click",function(ev){
+  var b=ev.target.closest("[data-a='info']"); if(!b) return;
+  var s=find(b.dataset.i); if(s) apriInfo(s);
 });
 
 /* ============ avvio ============ */
