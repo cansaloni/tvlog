@@ -2256,10 +2256,13 @@ function risolviSchede(o){
   var k=encodeURIComponent(tmdbKey());
   var ext=getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"/external_ids?api_key="+k).catch(function(){ return {} });
   var tr=getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"/translations?api_key="+k).catch(function(){ return {translations:[]} });
-  return Promise.all([ext,tr]).then(function(rs){
-    var e=rs[0], t=rs[1];
+  // il titolo del pannello: se è in caratteri non latini, quello inglese di TMDb
+  var en=nonLatino(o.title) ? getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"?language=en-US&api_key="+k).catch(function(){ return {} }) : Promise.resolve({});
+  return Promise.all([ext,tr,en]).then(function(rs){
+    var e=rs[0], t=rs[1], nome=rs[2];
     var it=(t.translations||[]).some(function(x){ return x.iso_639_1==="it" && x.data && x.data.name && x.data.overview });
-    var r=Object.assign({},o,{imdb:o.imdb||e.imdb_id||"", tmIt:it});
+    var titolo=(nome&&nome.name&&!nonLatino(nome.name))?nome.name:o.title;
+    var r=Object.assign({},o,{imdb:o.imdb||e.imdb_id||"", tmIt:it, title:titolo});
     if(o.tvm || !e.tvdb_id) return r;
     return getJSON("https://api.tvmaze.com/lookup/shows?thetvdb="+e.tvdb_id)
       .then(function(sh){ r.tvm=sh.id; return r }).catch(function(){ return r });
