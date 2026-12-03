@@ -178,7 +178,7 @@
     border:0; background:transparent; color:#5d6b7c; cursor:pointer; border-radius:6px;
     font-size:13px; opacity:.55;
   }
-  .share{position:absolute; top:4px; right:30px; width:22px; height:22px; padding:0; line-height:1; border:0; background:transparent; cursor:pointer; border-radius:6px; font-size:13px; opacity:.55}
+  .share{position:absolute; top:4px; right:30px; width:22px; height:22px; padding:0; display:flex; align-items:center; justify-content:center; border:0; background:transparent; color:#8a7f99; cursor:pointer; border-radius:6px; opacity:.6}
   .share:hover{background:#1f3a2a; opacity:1}
   .del:hover{background:#4a2020; color:#ff9b9b; opacity:1}
   .info{
@@ -951,7 +951,7 @@ function card(s){
           ((s.rating||0)>=6?" epic":"");
 
   return '<div class="card '+cls+'">'+
-    '<button class="share" data-a="share" data-i="'+s.id+'" title="Consiglia questa serie su WhatsApp">💬</button>'+
+    '<button class="share" data-a="share" data-i="'+s.id+'" title="Condividi o consiglia questa serie"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/></svg></button>'+
     '<button class="del" data-a="del" data-i="'+s.id+'" title="Rimuovi questa serie">✕</button>'+
     '<div class="top">'+pos+'<div class="body">'+
     '<div class="ttl">'+esc(s.title)+(s.year?' <span class="yr">'+esc(s.year)+'</span>':'')+
