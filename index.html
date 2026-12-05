@@ -305,7 +305,6 @@
     </select>
     <span class="sp"></span>
     <button class="btn sec2" id="bMenu" title="Altre funzioni">☰ Funzioni</button>
-    <button class="btn sec" id="bRec" title="Titoli simili a quelli che hai valutato bene">✨ Consigli</button>
     <button class="btn sec" id="bExp" title="Salva un backup .json">⬇ Backup</button>
     <button class="btn sec" id="bImp" title="Ripristina o unisci un backup">⬆ Ripristina</button>
     <button class="btn sec" id="bAcc" title="Account e sincronizzazione">☁ Accedi</button>
@@ -947,6 +946,8 @@ function card(s){
                                         '<button class="btn sm" data-a="minus" data-i="'+s.id+'">−1</button>';
     if(!full) acts+='<button class="btn sm" data-a="all" data-i="'+s.id+'">✓ Finita</button>';
   }
+  if(s.status==="done"||s.status==="uptodate")
+    acts+='<button class="btn sm gh" data-a="consigli" data-i="'+s.id+'" title="Cinque titoli simili a questa serie">✨ Consigli</button>';
   acts+='<button class="btn sm gh" data-a="edit" data-i="'+s.id+'">'+(s.openDet?"▴ Dettagli":"▾ Dettagli")+'</button>';
   var lk=webUrl(s);
   acts+='<button class="btn sm gh" data-a="info" data-i="'+s.id+'" title="Apri le schede di questa serie">↗ Info</button>';
@@ -2154,6 +2155,45 @@ function idTmdbPer(s){
     return pick?pick.id:null;
   }).catch(function(){ return null });
 }
+/* cinque consigli simili a una serie; a ogni apertura se ne sceglie un gruppo diverso */
+function consigliPer(s){
+  document.querySelector("#ovRec h2").textContent="Simili a «"+s.title+"»";
+  var hint=document.getElementById("recHint"), list=document.getElementById("recList");
+  document.getElementById("ovRec").classList.add("on");
+  hint.textContent=""; list.innerHTML='<div class="empty">Cerco…</div>';
+  var k=encodeURIComponent(tmdbKey());
+  var esclusi={}; db.shows.forEach(function(x){ var id=tmdbIdOf(x); if(id) esclusi[id]=1 });
+  idTmdbPer(s).then(function(id){
+    if(!id){ list.innerHTML='<div class="empty">Non trovo abbastanza dati per questa serie.</div>'; return }
+    esclusi[id]=1;
+    return Promise.all([
+      getJSON("https://api.themoviedb.org/3/tv/"+id+"/recommendations?language=it-IT&api_key="+k).catch(function(){ return {results:[]} }),
+      getJSON("https://api.themoviedb.org/3/tv/"+id+"/similar?language=it-IT&api_key="+k).catch(function(){ return {results:[]} })
+    ]).then(function(rs){
+      var visti={}, pool=[];
+      for(var i=0;i<12;i++) rs.forEach(function(d){
+        var r=(d.results||[])[i];
+        if(!r || esclusi[r.id] || visti[r.id]) return;
+        visti[r.id]=1; pool.push(r);
+      });
+      // mescolati: ogni apertura propone un gruppo diverso
+      for(var j=pool.length-1;j>0;j--){ var x=Math.floor(Math.random()*(j+1)), t=pool[j]; pool[j]=pool[x]; pool[x]=t }
+      var scelti=pool.slice(0,5);
+      if(!scelti.length){ list.innerHTML='<div class="empty">Nessun suggerimento nuovo per ora.</div>'; return }
+      hint.textContent="Titoli che non hai ancora in lista, simili a questa serie.";
+      list.innerHTML=scelti.map(function(r){
+        return '<div class="ri">'+
+          '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
+          '<span style="flex:1; min-width:0"><span class="n" data-tt="'+r.id+'">'+esc(titoloLatino(r.name,r.original_name))+'</span><br>'+
+          '<span class="s">'+esc(annoPaese(r))+' · simile a '+esc(s.title)+'</span></span>'+
+          '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-infoc="'+r.id+'" data-t="'+esc(titoloLatino(r.name,r.original_name))+'" data-p="'+esc(r.poster_path||"")+'" data-y="'+esc(annoPaese(r))+'" data-s="'+esc("simile a "+s.title)+'" title="Confronta le schede">↗ Info</button>'+
+          '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></span></div>';
+      }).join("");
+      correggiTitoli();
+    });
+  }).catch(function(){ list.innerHTML='<div class="empty">Non riesco a cercare consigli ora: riprova tra poco.</div>' });
+}
+
 /* anno e nazione di produzione, come nei risultati della ricerca */
 function annoPaese(r){
   var anno=(r.first_air_date||"").slice(0,4)||"—";
@@ -2227,7 +2267,6 @@ function consigli(){
     correggiTitoli();
   }).catch(function(){ hint.textContent=""; list.innerHTML='<div class="empty">Non trovo abbastanza serie su TMDb per i consigli. Prova con titoli in inglese o aggiungi la serie dalla ricerca.</div>' });
 }
-document.getElementById("bRec").onclick=consigli;
 document.getElementById("recClose").onclick=function(){ document.getElementById("ovRec").classList.remove("on") };
 document.getElementById("ovRec").addEventListener("click",function(e){ if(e.target===this) this.classList.remove("on") });
 document.addEventListener("click",function(ev){
@@ -2349,6 +2388,8 @@ document.getElementById("ovInfo").addEventListener("click",function(e){ if(e.tar
 document.addEventListener("click",function(ev){
   var b=ev.target.closest("[data-a='info']");
   if(b){ var s=find(b.dataset.i); if(s) apriInfo(s); return }
+  var cs=ev.target.closest("[data-a='consigli']");
+  if(cs){ var sc=find(cs.dataset.i); if(sc) consigliPer(sc); return }
   var hi=ev.target.closest("[data-hinfo]");
   if(hi){
     var h=lastHits[Number(hi.dataset.hinfo)]; if(!h) return;
