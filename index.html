@@ -2298,18 +2298,24 @@ function disegnaPannello(o){
   document.getElementById("infoTit").textContent="Schede della serie";
   var riga=o.year||"";
   if(o.paese && riga.indexOf(o.paese)<0) riga = riga ? riga+" · "+o.paese : o.paese;
-  var testa='<div class="ri" style="cursor:default">'+
-    (o.poster?'<img src="'+esc(o.poster)+'" alt="" style="width:56px; height:80px; object-fit:cover; border-radius:6px" onerror="this.style.visibility=\'hidden\'">':'')+
-    '<span style="flex:1; min-width:0"><span class="n">'+esc(o.title)+'</span>'+
-    (riga?'<br><span class="s">'+esc(riga)+'</span>':'')+(o.extra?'<br><span class="s">'+esc(o.extra)+'</span>':'')+'</span></div>';
-  var anteprima=(o.trama?'<div class="s" style="font-size:13px; line-height:1.5; margin-top:8px; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden">'+esc(o.trama)+'</div>'+
+  // in alto: locandina e titolo a sinistra, le tre schede a destra
+  var sopra='<div style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start">'+
+    '<div style="display:flex; gap:12px; align-items:flex-start; flex:1 1 220px; min-width:0">'+
+      (o.poster?'<img src="'+esc(o.poster)+'" alt="" style="width:64px; height:92px; object-fit:cover; border-radius:6px; flex:none" onerror="this.style.visibility=\'hidden\'">':'')+
+      '<div style="min-width:0"><div style="font-weight:600; font-size:15px">'+esc(o.title)+'</div>'+
+      (riga?'<div class="s" style="color:var(--dim); font-size:12.5px; margin-top:2px">'+esc(riga)+'</div>':'')+
+      (o.extra?'<div class="s" style="color:var(--dim); font-size:12.5px">'+esc(o.extra)+'</div>':'')+
+    '</div></div>'+
+    '<div style="display:flex; flex-direction:column; gap:6px; flex:0 1 230px; min-width:180px">'+
+      schede(o).map(function(x){
+        return '<a class="btn sm" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; text-align:left">'+esc(x.nome)+'</a>';
+      }).join("")+
+    '</div></div>';
+  // in basso: immagine intera e trama completa
+  var sotto=(o.sfondo?'<img src="'+esc(o.sfondo)+'" alt="" style="width:100%; height:auto; border-radius:8px; margin-top:12px; display:block" onerror="this.remove()">':'')+
+    (o.trama?'<div class="s" style="font-size:13px; line-height:1.5; margin-top:10px">'+esc(o.trama)+'</div>'+
              '<div class="s" style="font-size:11.5px; color:var(--dim); margin-top:4px">Trama '+(o.tramaIt?'in italiano':'in inglese')+'</div>':'');
-  var sfondoHtml=o.sfondo?'<img src="'+esc(o.sfondo)+'" alt="" style="width:100%; height:110px; object-fit:cover; border-radius:8px; margin:0 0 8px; display:block" onerror="this.remove()">':'';
-  var righe=schede(o).map(function(x){
-    return '<a class="ri" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit">'+
-      '<span style="flex:1; min-width:0"><span class="n">'+esc(x.nome)+'</span></span><span class="s">↗</span></a>';
-  }).join("");
-  document.getElementById("infoList").innerHTML = sfondoHtml + testa + righe + anteprima;
+  document.getElementById("infoList").innerHTML = sopra + sotto;
 }
 /* le schede si mostrano una volta sola, complete: niente passaggi di link né righe che cambiano.
    I dati risolti restano in memoria, così riaprire la stessa serie è immediato. */
