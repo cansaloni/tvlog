@@ -2302,14 +2302,14 @@ function disegnaPannello(o){
     (o.poster?'<img src="'+esc(o.poster)+'" alt="" style="width:56px; height:80px; object-fit:cover; border-radius:6px" onerror="this.style.visibility=\'hidden\'">':'')+
     '<span style="flex:1; min-width:0"><span class="n">'+esc(o.title)+'</span>'+
     (riga?'<br><span class="s">'+esc(riga)+'</span>':'')+(o.extra?'<br><span class="s">'+esc(o.extra)+'</span>':'')+'</span></div>';
-  var anteprima=(o.sfondo?'<img src="'+esc(o.sfondo)+'" alt="" style="width:100%; max-height:170px; object-fit:cover; border-radius:8px; margin:0 0 8px; display:block" onerror="this.remove()">':'')+
-    (o.trama?'<div class="s" style="font-size:13px; line-height:1.5; margin-bottom:4px">'+esc(o.trama)+'</div>'+
-             '<div class="s" style="font-size:11.5px; color:var(--dim); margin-bottom:6px">Trama '+(o.tramaIt?'in italiano':'in inglese')+'</div>':'');
+  var anteprima=(o.trama?'<div class="s" style="font-size:13px; line-height:1.5; margin-top:8px; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden">'+esc(o.trama)+'</div>'+
+             '<div class="s" style="font-size:11.5px; color:var(--dim); margin-top:4px">Trama '+(o.tramaIt?'in italiano':'in inglese')+'</div>':'');
+  var sfondoHtml=o.sfondo?'<img src="'+esc(o.sfondo)+'" alt="" style="width:100%; height:110px; object-fit:cover; border-radius:8px; margin:0 0 8px; display:block" onerror="this.remove()">':'';
   var righe=schede(o).map(function(x){
     return '<a class="ri" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit">'+
       '<span style="flex:1; min-width:0"><span class="n">'+esc(x.nome)+'</span></span><span class="s">↗</span></a>';
   }).join("");
-  document.getElementById("infoList").innerHTML = testa + righe + anteprima;
+  document.getElementById("infoList").innerHTML = sfondoHtml + testa + righe + anteprima;
 }
 /* le schede si mostrano una volta sola, complete: niente passaggi di link né righe che cambiano.
    I dati risolti restano in memoria, così riaprire la stessa serie è immediato. */
