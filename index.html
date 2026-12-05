@@ -946,11 +946,11 @@ function card(s){
                                         '<button class="btn sm" data-a="minus" data-i="'+s.id+'">−1</button>';
     if(!full) acts+='<button class="btn sm" data-a="all" data-i="'+s.id+'">✓ Finita</button>';
   }
-  if(s.status==="done"||s.status==="uptodate")
-    acts+='<button class="btn sm gh" data-a="consigli" data-i="'+s.id+'" title="Cinque titoli simili a questa serie">✨ Consigli</button>';
   acts+='<button class="btn sm gh" data-a="edit" data-i="'+s.id+'">'+(s.openDet?"▴ Dettagli":"▾ Dettagli")+'</button>';
   var lk=webUrl(s);
   acts+='<button class="btn sm gh" data-a="info" data-i="'+s.id+'" title="Apri le schede di questa serie">↗ Info</button>';
+  if(s.status==="done"||s.status==="uptodate")
+    acts+='<button class="btn sm gh" data-a="consigli" data-i="'+s.id+'" title="Cinque titoli simili a questa serie">✨ Consigli</button>';
 
   var col=isDropped(s) ? "var(--drop)"      // mollata: barra arancione sul progresso reale
         : ({done:"var(--ok)",watching:"var(--warn)",plan:"var(--plan)",uptodate:"var(--acc)"}[s.status]||"var(--acc)");
