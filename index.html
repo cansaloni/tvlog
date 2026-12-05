@@ -2185,8 +2185,8 @@ function consigliPer(s){
         return '<div class="ri">'+
           '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
           '<span style="flex:1; min-width:0"><span class="n" data-tt="'+r.id+'">'+esc(titoloLatino(r.name,r.original_name))+'</span><br>'+
-          '<span class="s">'+esc(annoPaese(r))+' · simile a '+esc(s.title)+'</span></span>'+
-          '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-infoc="'+r.id+'" data-t="'+esc(titoloLatino(r.name,r.original_name))+'" data-p="'+esc(r.poster_path||"")+'" data-y="'+esc(annoPaese(r))+'" data-s="'+esc("simile a "+s.title)+'" title="Confronta le schede">↗ Info</button>'+
+          '<span class="s">'+esc(annoPaese(r))+'</span></span>'+
+          '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-infoc="'+r.id+'" data-t="'+esc(titoloLatino(r.name,r.original_name))+'" data-p="'+esc(r.poster_path||"")+'" data-y="'+esc(annoPaese(r))+'" title="Confronta le schede">↗ Info</button>'+
           '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></span></div>';
       }).join("");
       correggiTitoli();
