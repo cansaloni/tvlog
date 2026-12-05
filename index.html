@@ -2264,7 +2264,7 @@ function risolviSchede(o){
   var ext=getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"/external_ids?api_key="+k).catch(function(){ return {} });
   var tr=getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"/translations?api_key="+k).catch(function(){ return {translations:[]} });
   // il titolo del pannello: se è in caratteri non latini, quello inglese di TMDb
-  var en=nonLatino(o.title) ? getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"?language=en-US&api_key="+k).catch(function(){ return {} }) : Promise.resolve({});
+  var en=o.tm ? getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"?language=en-US&api_key="+k).catch(function(){ return {} }) : Promise.resolve({});
   var dt=getJSON("https://api.themoviedb.org/3/tv/"+o.tm+"?language=it-IT&api_key="+k).catch(function(){ return {} });
   return Promise.all([ext,tr,en,dt]).then(function(rs){
     var e=rs[0], t=rs[1], nome=rs[2];
@@ -2273,7 +2273,10 @@ function risolviSchede(o){
     var det=(rs[3]||{});
     var paese=o.paese||((det.origin_country||[])[0])||"";
     var anno=o.year||(det.first_air_date||"").slice(0,4);
-    var r=Object.assign({},o,{imdb:o.imdb||e.imdb_id||"", tmIt:it, title:titolo, paese:paese, year:anno});
+    var trama=det.overview||((nome&&nome.overview)||"");
+    var sfondo=det.backdrop_path?"https://image.tmdb.org/t/p/w780"+det.backdrop_path:"";
+    var r=Object.assign({},o,{imdb:o.imdb||e.imdb_id||"", tmIt:it, title:titolo, paese:paese, year:anno,
+                              trama:trama, tramaIt:!!det.overview, sfondo:sfondo});
     if(o.tvm || !e.tvdb_id) return r;
     return getJSON("https://api.tvmaze.com/lookup/shows?thetvdb="+e.tvdb_id)
       .then(function(sh){ r.tvm=sh.id; return r }).catch(function(){ return r });
@@ -2299,19 +2302,34 @@ function disegnaPannello(o){
     (o.poster?'<img src="'+esc(o.poster)+'" alt="" style="width:56px; height:80px; object-fit:cover; border-radius:6px" onerror="this.style.visibility=\'hidden\'">':'')+
     '<span style="flex:1; min-width:0"><span class="n">'+esc(o.title)+'</span>'+
     (riga?'<br><span class="s">'+esc(riga)+'</span>':'')+(o.extra?'<br><span class="s">'+esc(o.extra)+'</span>':'')+'</span></div>';
+  var anteprima=(o.sfondo?'<img src="'+esc(o.sfondo)+'" alt="" style="width:100%; border-radius:8px; margin:10px 0 6px; display:block" onerror="this.remove()">':'')+
+    (o.trama?'<div class="s" style="font-size:13px; line-height:1.5; margin-bottom:8px">'+esc(o.trama)+'</div>'+
+             '<div class="s" style="font-size:11.5px; color:var(--dim); margin-bottom:8px">Trama '+(o.tramaIt?'in italiano':'in inglese')+'</div>':'');
   var righe=schede(o).map(function(x){
     return '<a class="ri" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit">'+
       '<span style="flex:1; min-width:0"><span class="n">'+esc(x.nome)+'</span></span><span class="s">↗</span></a>';
   }).join("");
-  document.getElementById("infoList").innerHTML = testa + righe;
+  document.getElementById("infoList").innerHTML = testa + anteprima + righe;
 }
+/* le schede si mostrano una volta sola, complete: niente passaggi di link né righe che cambiano.
+   I dati risolti restano in memoria, così riaprire la stessa serie è immediato. */
+var cacheSchede={};
 function apriSchede(o){
-  pannelloChiave=(o.tm||"")+"|"+o.title;
-  var chiave=pannelloChiave;
-  disegnaPannello(o);
+  var chiave=(o.tm||"")+"|"+o.title;
+  pannelloChiave=chiave;
   document.getElementById("ovInfo").classList.add("on");
-  risolviSchede(o).then(function(r){
-    if(pannelloChiave===chiave && document.getElementById("ovInfo").classList.contains("on")) disegnaPannello(r);
+  function aperto(){ return pannelloChiave===chiave && document.getElementById("ovInfo").classList.contains("on") }
+  if(o.tm && cacheSchede[o.tm]){
+    disegnaPannello(Object.assign({},o,cacheSchede[o.tm]));
+    return;
+  }
+  document.getElementById("infoTit").textContent="Schede della serie";
+  document.getElementById("infoList").innerHTML='<div class="empty">Carico le schede…</div>';
+  // se TMDb tarda, si mostra comunque quello che c'è, senza aspettare oltre
+  var tempo=new Promise(function(res){ setTimeout(function(){ res(o) },4000) });
+  Promise.race([risolviSchede(o),tempo]).then(function(r){
+    if(o.tm && r!==o && r.tmIt!==undefined) cacheSchede[o.tm]={imdb:r.imdb,tmIt:r.tmIt,title:r.title,paese:r.paese,year:r.year,tvm:r.tvm,trama:r.trama,tramaIt:r.tramaIt,sfondo:r.sfondo};
+    if(aperto()) disegnaPannello(r);
   });
 }
 function apriInfo(s){
