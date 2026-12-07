@@ -1021,9 +1021,24 @@ function detailHtml(s){
    TMDb e TVmaze si rinfrescano ogni 7 giorni, IMDb una volta sola salvo ⟳ */
 var GG_RAT=7*864e5;
 function ratingsDaFare(s){ return !s.ratings || (Date.now()-(s.ratings.at||0))>GG_RAT }
+function trovaTmdb(s){
+  var noto=tmdbIdOf(s)||(s.ratings&&s.ratings.tmdb&&s.ratings.tmdb.id);
+  if(noto) return Promise.resolve(noto);
+  return getJSON("https://api.themoviedb.org/3/search/tv?include_adult=false&api_key="+encodeURIComponent(tmdbKey())+"&query="+encodeURIComponent(s.title))
+    .then(function(d){
+      var hit=(d.results||[]).find(function(x){
+        var same=normTit(x.name)===normTit(s.title)||normTit(x.original_name)===normTit(s.title);
+        return same && (!s.year || (x.first_air_date||"").slice(0,4)===String(s.year));
+      });
+      return hit?hit.id:null;
+    }).catch(function(){ return null });
+}
 function fetchRatings(s,forza){
+  return trovaTmdb(s).then(function(tm){ return fetchRatingsCon(s,forza,tm) });
+}
+function fetchRatingsCon(s,forza,tm){
   var old=s.ratings||{}, r={at:Date.now(), tmdb:old.tmdb||null, imdb:old.imdb||null, tvmaze:old.tvmaze||null};
-  var tm=tmdbIdOf(s), k=encodeURIComponent(tmdbKey());
+  var k=encodeURIComponent(tmdbKey());
   var p1=tm? getJSON("https://api.themoviedb.org/3/tv/"+tm+"?api_key="+k).then(function(d){
       r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:tm} }).catch(function(){}) : Promise.resolve();
   var p2=tm&&(forza||!r.imdb||!r.imdb.id)? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k)
@@ -1046,12 +1061,15 @@ function fetchRatings(s,forza){
   });
 }
 function aggiornaVoti(){
-  db.shows.forEach(function(s){
-    if(s._rat || !ratingsDaFare(s)) return;
-    if(!tmdbIdOf(s) && !s.tvmaze && !(s.src&&s.src.p==="tvmaze")) return;
-    s._rat=true;
-    fetchRatings(s,false).then(function(r){ s.ratings=r; s._rat=false; tocca(s,true); render() })
-      .catch(function(){ s._rat=false });
+  if(aggiornaVoti._busy) return;
+  var s=db.shows.filter(function(x){ return !x._rat && !x._fail && ratingsDaFare(x) })[0];
+  if(!s) return;
+  aggiornaVoti._busy=true; s._rat=true;
+  fetchRatings(s,false).then(function(r){
+    s.ratings=r; tocca(s,true); render();
+  }).catch(function(){ s._fail=true }).then(function(){
+    s._rat=false; aggiornaVoti._busy=false;
+    setTimeout(aggiornaVoti,400);   // una serie alla volta, senza intasare le API
   });
 }
 function xChip(nome,v,href){
@@ -2425,27 +2443,16 @@ function correggiTitoli(){
 }
 var pannelloChiave="";
 function disegnaPannello(o){
-  document.getElementById("infoTit").textContent="Schede della serie";
+  document.getElementById("infoTit").textContent="Info";
   var riga=o.year||"";
   if(o.paese && riga.indexOf(o.paese)<0) riga = riga ? riga+" · "+o.paese : o.paese;
-  // in alto: locandina e titolo a sinistra, le tre schede a destra
-  var sopra='<div style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start">'+
-    '<div style="display:flex; gap:12px; align-items:flex-start; flex:1 1 220px; min-width:0">'+
-      (o.poster?'<img src="'+esc(o.poster)+'" alt="" style="width:64px; height:92px; object-fit:cover; border-radius:6px; flex:none" onerror="this.style.visibility=\'hidden\'">':'')+
-      '<div style="min-width:0"><div style="font-weight:600; font-size:15px">'+esc(o.title)+'</div>'+
-      (riga?'<div class="s" style="color:var(--dim); font-size:12.5px; margin-top:2px">'+esc(riga)+'</div>':'')+
-      (o.extra?'<div class="s" style="color:var(--dim); font-size:12.5px">'+esc(o.extra)+'</div>':'')+
-    '</div></div>'+
-    '<div style="display:flex; flex-direction:column; gap:6px; flex:0 1 230px; min-width:180px">'+
-      schede(o).map(function(x){
-        return '<a class="btn sm" href="'+esc(x.href)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none; text-align:left">'+esc(x.nome)+'</a>';
-      }).join("")+
-    '</div></div>';
-  // in basso: immagine intera e trama completa
-  var sotto=(o.sfondo?'<img src="'+esc(o.sfondo)+'" alt="" style="width:100%; height:auto; border-radius:8px; margin-top:12px; display:block" onerror="this.remove()">':'')+
-    (o.trama?'<div class="s" style="font-size:13px; line-height:1.5; margin-top:10px">'+esc(o.trama)+'</div>'+
-             '<div class="s" style="font-size:11.5px; color:var(--dim); margin-top:4px">Trama '+(o.tramaIt?'in italiano':'in inglese')+'</div>':'');
-  document.getElementById("infoList").innerHTML = sopra + sotto;
+  var img=o.sfondo||o.poster||"";
+  var sopra='<div style="font-weight:600; font-size:15px">'+esc(o.title)+'</div>'+
+    (riga?'<div class="s" style="color:var(--dim); font-size:12.5px; margin-top:2px">'+esc(riga)+'</div>':'');
+  var immagine=img?'<img src="'+esc(img)+'" alt="" style="width:100%; height:auto; border-radius:8px; margin-top:12px; display:block" onerror="this.remove()">':'';
+  var trama=o.trama?'<div class="s" style="font-size:13px; line-height:1.5; margin-top:10px">'+esc(o.trama)+'</div>'+
+    '<div class="s" style="font-size:11.5px; color:var(--dim); margin-top:4px">Trama '+(o.tramaIt?'in italiano':'in inglese')+'</div>':'';
+  document.getElementById("infoList").innerHTML = sopra + immagine + trama;
 }
 /* le schede si mostrano una volta sola, complete: niente passaggi di link né righe che cambiano.
    I dati risolti restano in memoria, così riaprire la stessa serie è immediato. */
@@ -2459,7 +2466,7 @@ function apriSchede(o){
     disegnaPannello(Object.assign({},o,cacheSchede[o.tm]));
     return;
   }
-  document.getElementById("infoTit").textContent="Schede della serie";
+  document.getElementById("infoTit").textContent="Info";
   document.getElementById("infoList").innerHTML='<div class="empty">Carico le schede…</div>';
   // se TMDb tarda, si mostra comunque quello che c'è, senza aspettare oltre
   var tempo=new Promise(function(res){ setTimeout(function(){ res(o) },4000) });
