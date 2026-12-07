@@ -1048,31 +1048,31 @@ function trovaTm(s,im){
 function fetchRatings(s,forza,senzaOmdb){
   var old=s.ratings||{};
   var r={ver:3, at:Date.now(), tmdb:old.tmdb||null, imdb:old.imdb||null, tvmaze:old.tvmaze||null};
-  var k=encodeURIComponent(tmdbKey());
+  var k=encodeURIComponent(tmdbKey()), fallito=false;
   var tvid=(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||(r.tvmaze&&r.tvmaze.id)||null);
   var pTv=(tvid?getJSON("https://api.tvmaze.com/shows/"+tvid):getJSON("https://api.tvmaze.com/singlesearch/shows?q="+encodeURIComponent(s.title)))
     .then(function(d){
       r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id};
       return (d.externals&&d.externals.imdb)||"";
-    }).catch(function(){ return "" });
+    }).catch(function(){ fallito=true; return "" });
   return pTv.then(function(imT){
     var im=(r.imdb&&r.imdb.id)||imT||((s.src&&s.src.p==="omdb")?s.src.id:"")||"";
     return trovaTm(s,im).then(function(tm){
-      var pI=(!im&&tm)? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k).then(function(d){ return d.imdb_id||"" }).catch(function(){ return "" })
+      var pI=(!im&&tm)? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k).then(function(d){ return d.imdb_id||"" }).catch(function(){ fallito=true; return "" })
                        : Promise.resolve(im);
       return pI.then(function(imF){
         if(imF) r.imdb={v:(r.imdb&&r.imdb.id===imF)?r.imdb.v:null, id:imF, at:(r.imdb&&r.imdb.id===imF)?r.imdb.at:0};
         var pD=tm? getJSON("https://api.themoviedb.org/3/tv/"+tm+"?api_key="+k).then(function(d){
-            r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:tm} }).catch(function(){}) : Promise.resolve();
+            r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:tm} }).catch(function(){ fallito=true }) : Promise.resolve();
         return pD.then(function(){
           if(!senzaOmdb && r.imdb && r.imdb.id && (forza || !r.imdb.at)){
             return getJSON(omdbUrl("&i="+encodeURIComponent(r.imdb.id))).then(function(d){
-              var v=parseFloat(d.imdbRating); r.imdb={v:isNaN(v)?null:v, id:r.imdb.id, at:Date.now()} }).catch(function(){});
+              var v=parseFloat(d.imdbRating); r.imdb={v:isNaN(v)?null:v, id:r.imdb.id, at:Date.now()} }).catch(function(){ fallito=true });
           }
         });
       });
     });
-  }).then(function(){ return r });
+  }).then(function(){ r.ver=fallito?2:3; return r });
 }
 function aggiornaVoti(){
   if(aggiornaVoti._busy) return;
