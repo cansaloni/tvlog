@@ -1039,7 +1039,7 @@ function trovaTm(s,im){
   if(noto) return Promise.resolve(noto);
   /* prova il titolo mostrato e poi il titolo originale (es. «Che fine ha fatto Sara?» = «¿Quién mató a Sara?») */
   function viaTitolo(){
-    var titoli=[s.title,s.orig].filter(Boolean);
+    var titoli=[titoloPulito(s.title),s.orig].filter(Boolean);
     // ultimo tentativo: primo risultato con lo stesso anno (es. «Profilo falso» = «Perfil falso», 2023)
     function anno(){
       if(!s.year) return Promise.resolve(null);
@@ -1067,13 +1067,15 @@ function trovaTm(s,im){
 }
 /* TVmaze: prima per IMDb (identificativo esatto), poi l'id salvato, poi per titolo ed anno.
    Con ⟳ (forza) non si riusa un id salvato che potrebbe essere di un'altra serie omonima */
+/* il titolo salvato può avere l'anno in coda («Hostage 2025», per le serie omonime): per la ricerca si toglie */
+function titoloPulito(t){ return String(t||"").replace(/\s*\(?\b(19|20)\d{2}\)?\s*$/,"").trim() }
 function sameTit(a,b){ return normTit(a).replace(/ /g,"")===normTit(b).replace(/ /g,"") }
 function cercaTvmaze(s,im,tvid,forza){
   var pIm = im ? getJSON("https://api.tvmaze.com/lookup/shows?imdb="+encodeURIComponent(im)).catch(function(){ return null }) : Promise.resolve(null);
   return pIm.then(function(d){
     if(d) return d;
     if(tvid && !forza) return getJSON("https://api.tvmaze.com/shows/"+tvid).catch(function(){ return null });
-    var titoli=[s.title,s.orig].filter(Boolean);
+    var titoli=[titoloPulito(s.title),s.orig].filter(Boolean);
     function anno(){
       if(!s.year) return Promise.resolve(null);
       return getJSON("https://api.tvmaze.com/search/shows?q="+encodeURIComponent(titoli[0]))
