@@ -1022,7 +1022,7 @@ function detailHtml(s){
 var GG_RAT=7*864e5;
 function ratingsDaFare(s){
   var r=s.ratings; if(!r) return true;
-  return (Date.now()-(r.at||0))>GG_RAT || !r.tmdb || !r.imdb || !r.imdb.at || !r.tvmaze;
+  return !r.ver || r.ver<3 || (Date.now()-(r.at||0))>GG_RAT;
 }
 /* TMDb: id noto, oppure ricavato dall'IMDb (find), oppure cercato per titolo ed anno */
 function trovaTm(s,im){
@@ -1047,7 +1047,7 @@ function trovaTm(s,im){
    senzaOmdb: per i risultati di ricerca non salvati, niente quota OMDb */
 function fetchRatings(s,forza,senzaOmdb){
   var old=s.ratings||{};
-  var r={at:Date.now(), tmdb:old.tmdb||null, imdb:old.imdb||null, tvmaze:old.tvmaze||null};
+  var r={ver:3, at:Date.now(), tmdb:old.tmdb||null, imdb:old.imdb||null, tvmaze:old.tvmaze||null};
   var k=encodeURIComponent(tmdbKey());
   var tvid=(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||(r.tvmaze&&r.tvmaze.id)||null);
   var pTv=(tvid?getJSON("https://api.tvmaze.com/shows/"+tvid):getJSON("https://api.tvmaze.com/singlesearch/shows?q="+encodeURIComponent(s.title)))
@@ -1080,7 +1080,12 @@ function aggiornaVoti(){
   if(!s) return;
   aggiornaVoti._busy=true; s._rat=true;
   fetchRatings(s,false).then(function(r){
-    s.ratings=r; s._done=true; tocca(s,true); render();
+    var vecchio=s.ratings||{};
+    var firma=function(x){ return JSON.stringify([x.tmdb&&x.tmdb.v, x.imdb&&x.imdb.v, x.tvmaze&&x.tvmaze.v]) };
+    var cambiato=firma(vecchio)!==firma(r) || vecchio.ver!==r.ver;
+    s.ratings=r; s._done=true;
+    if(cambiato){ tocca(s,true); render() }   // scrive e ridisegna solo se qualcosa è cambiato
+
   }).catch(function(){ s._fail=true }).then(function(){
     s._rat=false; aggiornaVoti._busy=false;
     setTimeout(aggiornaVoti,400);   // una serie alla volta, senza intasare le API
