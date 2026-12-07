@@ -1038,8 +1038,15 @@ function trovaTm(s,im){
   /* prova il titolo mostrato e poi il titolo originale (es. «Che fine ha fatto Sara?» = «¿Quién mató a Sara?») */
   function viaTitolo(){
     var titoli=[s.title,s.orig].filter(Boolean);
+    // ultimo tentativo: primo risultato con lo stesso anno (es. «Profilo falso» = «Perfil falso», 2023)
+    function anno(){
+      if(!s.year) return Promise.resolve(null);
+      return getJSON("https://api.themoviedb.org/3/search/tv?include_adult=false&api_key="+k+"&query="+encodeURIComponent(titoli[0]))
+        .then(function(d){ var h=(d.results||[]).find(function(x){ return (x.first_air_date||"").slice(0,4)===String(s.year) }); return h?h.id:null })
+        .catch(function(){ return null });
+    }
     function prova(i){
-      if(i>=titoli.length) return Promise.resolve(null);
+      if(i>=titoli.length) return anno();
       return getJSON("https://api.themoviedb.org/3/search/tv?include_adult=false&api_key="+k+"&query="+encodeURIComponent(titoli[i]))
         .then(function(d){
           var hit=(d.results||[]).find(function(x){
@@ -1064,8 +1071,14 @@ function cercaTvmaze(s,im,tvid,forza){
     if(d) return d;
     if(tvid && !forza) return getJSON("https://api.tvmaze.com/shows/"+tvid).catch(function(){ return null });
     var titoli=[s.title,s.orig].filter(Boolean);
+    function anno(){
+      if(!s.year) return Promise.resolve(null);
+      return getJSON("https://api.tvmaze.com/search/shows?q="+encodeURIComponent(titoli[0]))
+        .then(function(l){ var h=(l||[]).map(function(x){ return x.show }).find(function(x){ return (x.premiered||"").slice(0,4)===String(s.year) }); return h||null })
+        .catch(function(){ return null });
+    }
     function prova(i){
-      if(i>=titoli.length) return Promise.resolve(null);
+      if(i>=titoli.length) return anno();
       return getJSON("https://api.tvmaze.com/search/shows?q="+encodeURIComponent(titoli[i])).then(function(l){
         var h=(l||[]).map(function(x){ return x.show }).find(function(x){
           return titoli.some(function(u){ return sameTit(x.name,u) }) && (!s.year || (x.premiered||"").slice(0,4)===String(s.year));
