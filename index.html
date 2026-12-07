@@ -314,7 +314,7 @@
     <button class="btn sec" id="bExp" title="Salva un backup .json">⬇ Backup</button>
     <button class="btn sec" id="bImp" title="Ripristina o unisci un backup">⬆ Ripristina</button>
     <button class="btn sec" id="bAcc" title="Account e sincronizzazione">☁ Accedi</button>
-    <button class="btn sec" id="bRef" title="Ricontrolla tutte le serie: episodi nuovi e stato di produzione">⟳ Aggiorna tutte</button>
+    <button class="btn sec" id="bRef" title="Ricontrolla tutte le serie: episodi nuovi, stato di produzione e voti esterni">⟳ Aggiorna tutte</button>
     <button class="btn sec" id="bTvt" title="Scegli il file dell'archivio TV Time da importare">📺 Importa TV Time…</button>
     <input type="file" id="fImp" accept=".json,application/json" hidden>
     <input type="file" id="fTvt" accept=".json,application/json" hidden>
@@ -593,7 +593,9 @@ var NOMI={watching:"In corso",plan:"Da vedere",uptodate:"In pari",done:"Finite"}
 var TINTA={watching:"var(--warn)",plan:"var(--plan)",uptodate:"var(--acc)",done:"var(--ok)"};
 var tabAttiva="watching";          // vale solo su schermo stretto
 var ORDINI=[["prog","Avanzamento"],["annoGiu","Dalle più recenti"],["annoSu","Dalle più vecchie"],
-            ["added","Data di aggiunta"],["recent","Modifiche"],["title","Titolo A→Z"],["rating","Voto"]];
+            ["added","Data di aggiunta"],["recent","Modifiche"],["title","Titolo A→Z"],["rating","Voto"],
+            ["vTmdb","Voto TMDb"],["vImdb","Voto IMDb"],["vTvm","Voto TVmaze"]];
+function votoEst(s,k){ var x=s.ratings&&s.ratings[k]; return (x&&x.v!=null)?x.v:-1 }
 var ordine={watching:"recent",plan:"recent",uptodate:"recent",done:"recent"};   // uno per colonna
 function salvaOrdine(){ try{ localStorage.setItem(KEY+":ord",JSON.stringify(ordine)) }catch(e){} }
 function menuOrdine(col,cls,id){
@@ -756,7 +758,11 @@ function render(){
                                   || a.title.localeCompare(b.title,"it") },
     annoSu:function(a,b){ return (parseInt(a.year,10)||9999)-(parseInt(b.year,10)||9999)
                                  || a.title.localeCompare(b.title,"it") },
-    prog:function(a,b){ return (b.total?b.watched/b.total:0)-(a.total?a.watched/a.total:0) }
+    prog:function(a,b){ return (b.total?b.watched/b.total:0)-(a.total?a.watched/a.total:0) },
+    // voti esterni decrescenti: le serie senza voto in fondo, a pari voto conta il titolo
+    vTmdb:function(a,b){ return votoEst(b,"tmdb")-votoEst(a,"tmdb") || a.title.localeCompare(b.title,"it") },
+    vImdb:function(a,b){ return votoEst(b,"imdb")-votoEst(a,"imdb") || a.title.localeCompare(b.title,"it") },
+    vTvm:function(a,b){ return votoEst(b,"tvmaze")-votoEst(a,"tvmaze") || a.title.localeCompare(b.title,"it") }
   };
 
   var conta={};
@@ -1077,13 +1083,13 @@ function fetchRatings(s,forza,senzaOmdb){
   var k=encodeURIComponent(tmdbKey()), fallito=false;
   var imStored=(r.imdb&&r.imdb.id)||((s.src&&s.src.p==="omdb")?s.src.id:"")||"";
   var tvStored=(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||(r.tvmaze&&r.tvmaze.id)||null);
-  return trovaTm(s, forza?"":imStored).then(function(tm){
+  return trovaTm(s, imStored).then(function(tm){
     var pIm = tm ? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k)
                      .then(function(d){ return d.imdb_id||"" }).catch(function(){ fallito=true; return "" })
                  : Promise.resolve("");
     return pIm.then(function(imT){
-      var im = imT || (forza?"":imStored);
-      return cercaTvmaze(s,im,tvStored,forza).then(function(d){
+      var im = imT || imStored;
+      return cercaTvmaze(s,im,tvStored,false).then(function(d){
         if(d){
           r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id};
           if(!im && d.externals && d.externals.imdb) im=d.externals.imdb;
@@ -1103,7 +1109,13 @@ function fetchRatings(s,forza,senzaOmdb){
         }
       });
     });
-  }).catch(function(){ fallito=true }).then(function(){ r.ver=fallito?2:3; return r });
+  }).catch(function(){ fallito=true }).then(function(){
+    // mai cancellare un voto buono con un controllo andato male: si tiene quello vecchio
+    ["tmdb","imdb","tvmaze"].forEach(function(k){
+      if(old[k] && old[k].v!=null && (!r[k] || r[k].v==null)) r[k]=old[k];
+    });
+    r.ver=fallito?2:3; return r;
+  });
 }
 function aggiornaVoti(){
   if(aggiornaVoti._busy) return;
@@ -1962,7 +1974,15 @@ function runImport(list){
    Ricontrolla struttura e stato di produzione: fa comparire gli episodi
    delle stagioni nuove e sposta in "In pari" le serie ancora in corsa.
 ========================================================== */
+/* voti incompleti: manca TMDb, TVmaze o IMDb (anche solo un trattino) */
+function ratingsIncompleti(s){
+  var r=s.ratings;
+  return !r || !r.tmdb || !r.tmdb.id || !r.tvmaze || !r.tvmaze.id || !r.imdb || !r.imdb.id;
+}
 document.getElementById("bRef").onclick=function(){
+  // voti: si rileggono le serie con voti più vecchi di una settimana o incompleti
+  db.shows.forEach(function(s){ if(ratingsDaFare(s) || ratingsIncompleti(s)){ s._done=false; s._fail=false } });
+  aggiornaVoti();
   var list=vive().filter(function(s){ return s.src && hasKey(s.src.p) });
   if(!list.length){ toast("Nessuna serie collegata a un database"); return }
   impStop=false;
