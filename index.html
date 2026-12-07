@@ -1274,7 +1274,7 @@ document.addEventListener("click",function(ev){
   }
   if(a==="relink"){
     // dimentica la scheda TMDb agganciata e la ricerca da capo, con il controllo di coerenza
-    s.meta=null; s.piatt=null; s.piattLink=""; tocca(s,false);
+    s.meta=null; s.piatt=null; s.piattLink=""; s.ratings=null; s._done=false; tocca(s,false);
     b.textContent="…";
     syncShow(s).then(function(){ render(); toast(s.meta?"Ricollegata a «"+s.title+"»":"Nessuna scheda coerente trovata") })
       .catch(function(){ render(); toast("Ricollegamento non riuscito") });
@@ -1282,7 +1282,8 @@ document.addEventListener("click",function(ev){
   }
   if(a==="sync"){
     b.textContent="…";
-    syncShow(s).then(function(r){ render();
+    s._done=false; s._fail=false; s._forza=true;   // anche i voti esterni di questa serie
+    syncShow(s).then(function(r){ render(); aggiornaVoti();
         toast(r.nuovi?r.nuovi+" episodi nuovi per «"+s.title+"»":"Nessun episodio nuovo") })
       .catch(function(){ render(); toast("Aggiornamento non riuscito") });
     return;
