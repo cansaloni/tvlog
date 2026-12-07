@@ -1096,36 +1096,36 @@ function fetchRatings(s,forza,senzaOmdb){
   var k=encodeURIComponent(tmdbKey()), fallito=false;
   var imStored=(r.imdb&&r.imdb.id)||((s.src&&s.src.p==="omdb")?s.src.id:"")||"";
   var tvStored=(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||(r.tvmaze&&r.tvmaze.id)||null);
-  return trovaTm(s, imStored).then(function(tm){
-    var pIm = tm ? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k)
-                     .then(function(d){ return d.imdb_id||"" }).catch(function(){ fallito=true; return "" })
-                 : Promise.resolve("");
-    return pIm.then(function(imT){
-      var im = imT || imStored;
-      return cercaTvmaze(s,im,tvStored,false).then(function(d){
-        if(d){
-          r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id};
-          if(!im && d.externals && d.externals.imdb) im=d.externals.imdb;
-        } else r.tvmaze={v:null, id:null, q:s.title};   // non trovata: si mostra il trattino con la ricerca
-        return {tm:tm, im:im};
-      });
-    }).then(function(x){
-      if(!x.tm) r.tmdb={v:null, id:null, q:s.title};
-      if(x.im) r.imdb={v:(r.imdb&&r.imdb.id===x.im)?r.imdb.v:null, id:x.im, at:(r.imdb&&r.imdb.id===x.im)?r.imdb.at:0};
-      else r.imdb={v:null, id:null, q:s.title};
-      var pD = x.tm ? getJSON("https://api.themoviedb.org/3/tv/"+x.tm+"?api_key="+k).then(function(d){
-          r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:x.tm} }).catch(function(){ fallito=true }) : Promise.resolve();
-      return pD.then(function(){
-        if(!senzaOmdb && r.imdb && r.imdb.id && (forza || !r.imdb.at)){
-          return getJSON(omdbUrl("&i="+encodeURIComponent(r.imdb.id))).then(function(d){
-            var v=parseFloat(d.imdbRating); r.imdb={v:isNaN(v)?null:v, id:r.imdb.id, at:Date.now()} }).catch(function(){ fallito=true });
-        }
+  // 1) TVmaze (dà l'IMDb), 2) TMDb ritrovata dall'IMDb o dal titolo, 3) voto IMDb
+  return cercaTvmaze(s,imStored,tvStored,false).then(function(d){
+    var im=imStored;
+    if(d){
+      r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id};
+      if(!im && d.externals && d.externals.imdb) im=d.externals.imdb;
+    } else r.tvmaze={v:null, id:null, q:s.title};
+    return trovaTm(s,im).then(function(tm){
+      var pIm = (!im && tm) ? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k)
+                                .then(function(d){ return d.imdb_id||"" }).catch(function(){ fallito=true; return "" })
+                            : Promise.resolve(im);
+      return pIm.then(function(imF){
+        im=imF;
+        if(!tm) r.tmdb={v:null, id:null, q:s.title};
+        if(im) r.imdb={v:(r.imdb&&r.imdb.id===im)?r.imdb.v:null, id:im, at:(r.imdb&&r.imdb.id===im)?r.imdb.at:0};
+        else r.imdb={v:null, id:null, q:s.title};
+        var pD = tm ? getJSON("https://api.themoviedb.org/3/tv/"+tm+"?api_key="+k).then(function(d){
+            r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:tm} }).catch(function(){ fallito=true }) : Promise.resolve();
+        return pD.then(function(){
+          if(!senzaOmdb && r.imdb && r.imdb.id && (forza || !r.imdb.at)){
+            return getJSON(omdbUrl("&i="+encodeURIComponent(r.imdb.id))).then(function(d){
+              var v=parseFloat(d.imdbRating); r.imdb={v:isNaN(v)?null:v, id:r.imdb.id, at:Date.now()} }).catch(function(){ fallito=true });
+          }
+        });
       });
     });
   }).catch(function(){ fallito=true }).then(function(){
     // mai cancellare un voto buono con un controllo andato male: si tiene quello vecchio
-    ["tmdb","imdb","tvmaze"].forEach(function(k){
-      if(old[k] && old[k].v!=null && (!r[k] || r[k].v==null)) r[k]=old[k];
+    ["tmdb","imdb","tvmaze"].forEach(function(k2){
+      if(old[k2] && old[k2].v!=null && (!r[k2] || r[k2].v==null)) r[k2]=old[k2];
     });
     r.ver=fallito?2:3; return r;
   });
