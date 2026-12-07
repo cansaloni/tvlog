@@ -1051,7 +1051,7 @@ function trovaTm(s,im){
         .then(function(d){
           var hit=(d.results||[]).find(function(x){
             var same=titoli.some(function(u){ return sameTit(x.name,u)||sameTit(x.original_name,u) });
-            return same && (!s.year || (x.first_air_date||"").slice(0,4)===String(s.year));
+            return same && (!s.year || Math.abs(parseInt((x.first_air_date||"").slice(0,4),10)-parseInt(s.year,10))<=1);
           });
           return hit?hit.id:prova(i+1);
         }).catch(function(){ return prova(i+1) });
