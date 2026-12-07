@@ -1257,8 +1257,8 @@ document.addEventListener("click",function(ev){
   if(a==="rupd"){ ev.stopPropagation(); if(!s) return; s._rat=true; toast("Aggiorno i voti…");
     fetchRatings(s,true).then(function(r){
       s.ratings=r; s._rat=false; tocca(s,true); render();
-      var n=[r.tmdb&&r.tmdb.v!=null, r.imdb&&r.imdb.v!=null, r.tvmaze&&r.tvmaze.v!=null].filter(Boolean).length;
-      toast(n? "Voti aggiornati: "+n+" su 3" : "Nessun voto disponibile per questa serie");
+      var mancano=[]; if(!(r.tmdb&&r.tmdb.v!=null)) mancano.push("TMDb"); if(!(r.imdb&&r.imdb.v!=null)) mancano.push("IMDb"); if(!(r.tvmaze&&r.tvmaze.v!=null)) mancano.push("TVmaze");
+      toast(mancano.length? "Voti aggiornati: "+(3-mancano.length)+" su 3 · manca "+mancano.join(", ") : "Voti aggiornati: 3 su 3");
     }).catch(function(){ s._rat=false; toast("Non riesco a leggere i voti ora, riprova") });
     return }
   if(a==="usamediaep"){ var me=votiEp(s); if(me.length){ s.rating=Math.max(1,Math.round(me.reduce(function(x,y){ return x+y },0)/me.length)); tocca(s,true); render() } return }
