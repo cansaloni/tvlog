@@ -1132,7 +1132,7 @@ function fetchRatings(s,forza,senzaOmdb){
 }
 function aggiornaVoti(){
   if(aggiornaVoti._busy) return;
-  var s=db.shows.filter(function(x){ return !x._rat && !x._fail && !x._done && ratingsDaFare(x) })[0];
+  var s=db.shows.filter(function(x){ return !x._rat && !x._fail && !x._done && (ratingsDaFare(x) || x._forza) })[0];
   if(!s) return;
   aggiornaVoti._busy=true; s._rat=true;
   fetchRatings(s,false).then(function(r){
@@ -1143,7 +1143,7 @@ function aggiornaVoti(){
     if(cambiato){ tocca(s,true); render() }   // scrive e ridisegna solo se qualcosa è cambiato
 
   }).catch(function(){ s._fail=true }).then(function(){
-    s._rat=false; aggiornaVoti._busy=false;
+    s._rat=false; s._forza=false; aggiornaVoti._busy=false;
     setTimeout(aggiornaVoti,400);   // una serie alla volta, senza intasare le API
   });
 }
@@ -1994,7 +1994,7 @@ function ratingsIncompleti(s){
 }
 document.getElementById("bRef").onclick=function(){
   // voti: si rileggono le serie con voti più vecchi di una settimana o incompleti
-  db.shows.forEach(function(s){ if(ratingsDaFare(s) || ratingsIncompleti(s)){ s._done=false; s._fail=false } });
+  db.shows.forEach(function(s){ if(ratingsDaFare(s) || ratingsIncompleti(s)){ s._done=false; s._fail=false; s._forza=true } });
   aggiornaVoti();
   var list=vive().filter(function(s){ return s.src && hasKey(s.src.p) });
   if(!list.length){ toast("Nessuna serie collegata a un database"); return }
