@@ -1031,8 +1031,10 @@ function ratingsDaFare(s){
   return !r.ver || r.ver<3 || (Date.now()-(r.at||0))>GG_RAT;
 }
 /* TMDb: id noto, oppure ricavato dall'IMDb (find), oppure cercato per titolo ed anno */
+var DIAG_TM=[];
 function trovaTm(s,im){
   var k=encodeURIComponent(tmdbKey());
+  DIAG_TM=[];
   var noto=tmdbIdOf(s)||(s.ratings&&s.ratings.tmdb&&s.ratings.tmdb.id);
   if(noto) return Promise.resolve(noto);
   /* prova il titolo mostrato e poi il titolo originale (es. «Che fine ha fatto Sara?» = «¿Quién mató a Sara?») */
@@ -1053,8 +1055,9 @@ function trovaTm(s,im){
             var same=titoli.some(function(u){ return sameTit(x.name,u)||sameTit(x.original_name,u) });
             return same && (!s.year || Math.abs(parseInt((x.first_air_date||"").slice(0,4),10)-parseInt(s.year,10))<=1);
           });
-          return hit?hit.id:prova(i+1);
-        }).catch(function(){ return prova(i+1) });
+          if(!hit) DIAG_TM.push("nessun risultato per «"+titoli[i]+"» ("+(d.results||[]).length+" risposte)");
+        return hit?hit.id:prova(i+1);
+        }).catch(function(e){ DIAG_TM.push("errore ricerca: "+(e&&e.message||e)); return prova(i+1) });
     }
     return prova(0);
   }
@@ -1122,7 +1125,7 @@ function fetchRatings(s,forza,senzaOmdb){
         });
       });
     });
-  }).catch(function(){ fallito=true }).then(function(){
+  }).catch(function(e){ fallito=true; DIAG_TM.push("errore: "+(e&&e.message||e)) }).then(function(){
     // mai cancellare un voto buono con un controllo andato male: si tiene quello vecchio
     ["tmdb","imdb","tvmaze"].forEach(function(k2){
       if(old[k2] && old[k2].v!=null && (!r[k2] || r[k2].v==null)) r[k2]=old[k2];
@@ -1258,7 +1261,7 @@ document.addEventListener("click",function(ev){
     fetchRatings(s,true).then(function(r){
       s.ratings=r; s._rat=false; tocca(s,true); render();
       var mancano=[]; if(!(r.tmdb&&r.tmdb.v!=null)) mancano.push("TMDb"); if(!(r.imdb&&r.imdb.v!=null)) mancano.push("IMDb"); if(!(r.tvmaze&&r.tvmaze.v!=null)) mancano.push("TVmaze");
-      toast(mancano.length? "Voti aggiornati: "+(3-mancano.length)+" su 3 · manca "+mancano.join(", ") : "Voti aggiornati: 3 su 3");
+      toast(mancano.length? "Voti aggiornati: "+(3-mancano.length)+" su 3 · manca "+mancano.join(", ")+(mancano.indexOf("TMDb")>-1&&DIAG_TM.length? " ("+DIAG_TM.join("; ")+")":"") : "Voti aggiornati: 3 su 3");
     }).catch(function(){ s._rat=false; toast("Non riesco a leggere i voti ora, riprova") });
     return }
   if(a==="usamediaep"){ var me=votiEp(s); if(me.length){ s.rating=Math.max(1,Math.round(me.reduce(function(x,y){ return x+y },0)/me.length)); tocca(s,true); render() } return }
