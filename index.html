@@ -202,6 +202,11 @@
   img.piat{width:16px; height:16px; border-radius:4px; display:block}
   /* voto cliccabile: stelle in ordine inverso nel codice, così il passaggio
      del mouse su una può illuminare anche quelle a sinistra */
+  .ext{display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:5px; font-size:12px}
+  .xr{border:1px solid var(--line); border-radius:6px; padding:1px 7px; color:inherit; text-decoration:none}
+  .xr b{color:var(--acc)}
+  .ext .dt{color:var(--dim); font-size:11px}
+  .rupd{background:transparent; border:1px solid var(--line); color:var(--dim); border-radius:6px; cursor:pointer; padding:0 6px; font-size:12px}
   .media button{background:transparent; border:1px solid var(--line); color:var(--acc); border-radius:6px; font-size:11px; padding:1px 6px; cursor:pointer; margin-left:10px}
   .rate{display:inline-flex; flex-direction:row-reverse; vertical-align:-1px; white-space:nowrap}
   .rate b{color:var(--warn); font-weight:400; font-size:13px; line-height:1; cursor:pointer; padding:0 1px}
@@ -695,6 +700,7 @@ function migrate(s){
     note:s.note||"", added:s.added||Date.now(), updated:s.updated||Date.now(),
     dropped:!!s.dropped,
     epv:(s.epv&&typeof s.epv==="object")?s.epv:{},
+    ratings:(s.ratings&&typeof s.ratings==="object")?s.ratings:null,
     open:false, openDet:false, openSea:null, seasons:[], seen:{},
     total:parseInt(s.total,10)||0, watched:parseInt(s.watched,10)||0 };
 
@@ -725,6 +731,7 @@ function migrate(s){
 
 /* ============ render ============ */
 function render(){
+  setTimeout(aggiornaVoti,0);
   var y=window.scrollY;
   var q=document.getElementById("q").value.trim().toLowerCase();
   var vf=document.getElementById("fvoto").value;          // "" · "5".."1" · "0"
@@ -965,7 +972,7 @@ function card(s){
     '<div class="top">'+pos+'<div class="body">'+
     '<div class="ttl">'+esc(s.title)+(s.year?' <span class="yr">'+esc(s.year)+'</span>':'')+
       piattHtml(s)+'</div>'+
-    '<div class="meta">'+esc(meta)+' · '+rateHtml(s)+mediaEp(s)+'</div>'+
+    '<div class="meta">'+esc(meta)+' · '+rateHtml(s)+mediaEp(s)+'</div>'+ratHtml(s)+
     (s.total?'<div class="bar"><i style="width:'+pct+'%;background:'+col+'"></i></div>':'')+
     (s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
     '<div class="acts">'+acts+'</div>'+
@@ -1008,6 +1015,59 @@ function detailHtml(s){
       '</div>':'')+
     '<div class="fin">'+esc(fonte)+' Le modifiche si salvano da sole quando esci dal campo.</div>'+
   '</div>';
+}
+
+/* voti esterni per serie: TMDb, IMDb (OMDb), TVmaze. Salvati nella serie;
+   TMDb e TVmaze si rinfrescano ogni 7 giorni, IMDb una volta sola salvo ⟳ */
+var GG_RAT=7*864e5;
+function ratingsDaFare(s){ return !s.ratings || (Date.now()-(s.ratings.at||0))>GG_RAT }
+function fetchRatings(s,forza){
+  var old=s.ratings||{}, r={at:Date.now(), tmdb:old.tmdb||null, imdb:old.imdb||null, tvmaze:old.tvmaze||null};
+  var tm=tmdbIdOf(s), k=encodeURIComponent(tmdbKey());
+  var p1=tm? getJSON("https://api.themoviedb.org/3/tv/"+tm+"?api_key="+k).then(function(d){
+      r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:tm} }).catch(function(){}) : Promise.resolve();
+  var p2=tm&&(forza||!r.imdb||!r.imdb.id)? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k)
+      .then(function(d){ if(d.imdb_id) r.imdb={v:(r.imdb&&r.imdb.id===d.imdb_id)?r.imdb.v:null, id:d.imdb_id, at:(r.imdb&&r.imdb.id===d.imdb_id)?r.imdb.at:0} })
+      .catch(function(){}) : Promise.resolve();
+  return Promise.all([p1,p2]).then(function(){
+    var im=r.imdb&&r.imdb.id;
+    var p3=(im&&(forza||!r.imdb.at))? getJSON(omdbUrl("&i="+encodeURIComponent(im))).then(function(d){
+        var v=parseFloat(d.imdbRating); r.imdb={v:isNaN(v)?null:v, id:im, at:Date.now()} }).catch(function(){}) : Promise.resolve();
+    var tvid=(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||(r.tvmaze&&r.tvmaze.id)||null);
+    var p4;
+    if(tvid && (forza||!r.tvmaze)) p4=getJSON("https://api.tvmaze.com/shows/"+tvid).then(function(d){
+        r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id} }).catch(function(){});
+    else if(!tvid && im && (forza||!r.tvmaze)) p4=getJSON("https://api.tvmaze.com/lookup/shows?imdb="+encodeURIComponent(im)).then(function(d){
+        r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id} }).catch(function(){});
+    else if(tvid) p4=getJSON("https://api.tvmaze.com/shows/"+tvid).then(function(d){
+        r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id} }).catch(function(){});
+    else p4=Promise.resolve();
+    return Promise.all([p3,p4]).then(function(){ return r });
+  });
+}
+function aggiornaVoti(){
+  db.shows.forEach(function(s){
+    if(s._rat || !ratingsDaFare(s)) return;
+    if(!tmdbIdOf(s) && !s.tvmaze && !(s.src&&s.src.p==="tvmaze")) return;
+    s._rat=true;
+    fetchRatings(s,false).then(function(r){ s.ratings=r; s._rat=false; tocca(s,true); render() })
+      .catch(function(){ s._rat=false });
+  });
+}
+function xChip(nome,v,href){
+  return '<a class="xr" href="'+href+'" target="_blank" rel="noopener" title="Apri la scheda su '+nome+'">'+
+    nome+' <b>'+String(v.toFixed(1)).replace(".",",")+'</b>/10</a>';
+}
+function ratHtml(s){
+  var r=s.ratings; if(!r) return "";
+  var h="";
+  if(r.tmdb&&r.tmdb.v!=null&&r.tmdb.id) h+=xChip("TMDb",r.tmdb.v,"https://www.themoviedb.org/tv/"+r.tmdb.id+"?language=it-IT");
+  if(r.imdb&&r.imdb.v!=null&&r.imdb.id) h+=xChip("IMDb",r.imdb.v,"https://www.imdb.com/title/"+r.imdb.id+"/");
+  if(r.tvmaze&&r.tvmaze.v!=null&&r.tvmaze.id) h+=xChip("TVmaze",r.tvmaze.v,"https://www.tvmaze.com/shows/"+r.tvmaze.id);
+  if(!h) return "";
+  var d=new Date(r.at).toLocaleDateString("it-IT",{day:"numeric",month:"short"});
+  return '<div class="ext">'+h+'<span class="dt">agg. '+d+'</span>'+
+    '<button class="rupd" data-a="rupd" data-i="'+s.id+'" title="Aggiorna i voti esterni (IMDb incluso)">⟳</button></div>';
 }
 
 /* voti per episodio, come quelli per brano di musiclog */
@@ -1077,6 +1137,7 @@ document.addEventListener("click",function(ev){
     if(s.epv[ke]===ve) delete s.epv[ke]; else s.epv[ke]=ve;
     tocca(s,true); render(); return;
   }
+  if(a==="rupd"){ ev.stopPropagation(); if(!s) return; s._rat=true; fetchRatings(s,true).then(function(r){ s.ratings=r; s._rat=false; tocca(s,true); render() }).catch(function(){ s._rat=false }); return }
   if(a==="usamediaep"){ var me=votiEp(s); if(me.length){ s.rating=Math.max(1,Math.round(me.reduce(function(x,y){ return x+y },0)/me.length)); tocca(s,true); render() } return }
   if(!s) return;
 
@@ -2006,7 +2067,7 @@ function inSospeso(){ return coda.length+daCancellare.length+(inVolo?1:0) }
 /* lo stato di apertura delle schede resta sul dispositivo: non va scritto sul server */
 function pulito(s){
   var c=JSON.parse(JSON.stringify(s));
-  ["open","openDet","openSea","openBev","openImg","openForm","openPasti"].forEach(function(k){ delete c[k] });
+  ["open","openDet","openSea","openBev","openImg","openForm","openPasti","_rat"].forEach(function(k){ delete c[k] });
   return c;
 }
 function pushShows(lista,keepalive){
