@@ -1039,7 +1039,7 @@ function trovaTm(s,im){
   if(noto) return Promise.resolve(noto);
   /* prova il titolo mostrato e poi il titolo originale (es. «Che fine ha fatto Sara?» = «¿Quién mató a Sara?») */
   function viaTitolo(){
-    var titoli=[titoloPulito(s.title),s.orig].filter(Boolean);
+    var titoli=[s.orig,titoloPulito(s.title)].filter(Boolean);   // prima il titolo originale: è il più preciso
     // ultimo tentativo: primo risultato con lo stesso anno (es. «Profilo falso» = «Perfil falso», 2023)
     function anno(){
       if(!s.year) return Promise.resolve(null);
@@ -1075,7 +1075,7 @@ function cercaTvmaze(s,im,tvid,forza){
   return pIm.then(function(d){
     if(d) return d;
     if(tvid && !forza) return getJSON("https://api.tvmaze.com/shows/"+tvid).catch(function(){ return null });
-    var titoli=[titoloPulito(s.title),s.orig].filter(Boolean);
+    var titoli=[s.orig,titoloPulito(s.title)].filter(Boolean);   // prima il titolo originale: è il più preciso
     function anno(){
       if(!s.year) return Promise.resolve(null);
       return getJSON("https://api.tvmaze.com/search/shows?q="+encodeURIComponent(titoli[0]))
@@ -1120,7 +1120,7 @@ function fetchRatings(s,forza,senzaOmdb){
         var pD = tm ? getJSON("https://api.themoviedb.org/3/tv/"+tm+"?api_key="+k).then(function(d){
             r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:tm} }).catch(function(){ fallito=true }) : Promise.resolve();
         return pD.then(function(){
-          if(!senzaOmdb && r.imdb && r.imdb.id && (forza || !r.imdb.at)){
+          if(!senzaOmdb && r.imdb && r.imdb.id && (forza || !r.imdb.at || r.imdb.v==null)){   // senza voto: si riprova alla scadenza settimanale
             return getJSON(omdbUrl("&i="+encodeURIComponent(r.imdb.id))).then(function(d){
               var v=parseFloat(d.imdbRating); r.imdb={v:isNaN(v)?null:v, id:r.imdb.id, at:Date.now()} }).catch(function(){ fallito=true });
           }
