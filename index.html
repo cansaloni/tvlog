@@ -1043,36 +1043,53 @@ function trovaTm(s,im){
   return getJSON("https://api.themoviedb.org/3/find/"+encodeURIComponent(im)+"?external_source=imdb_id&api_key="+k)
     .then(function(d){ var t=(d.tv_results||[])[0]; return t?t.id:viaTitolo() }).catch(viaTitolo);
 }
-/* voti esterni: TVmaze (dà anche l'IMDb), poi TMDb, poi IMDb via OMDb.
-   senzaOmdb: per i risultati di ricerca non salvati, niente quota OMDb */
+/* TVmaze: prima per IMDb (identificativo esatto), poi l'id salvato, poi per titolo ed anno.
+   Con ⟳ (forza) non si riusa un id salvato che potrebbe essere di un'altra serie omonima */
+function cercaTvmaze(s,im,tvid,forza){
+  var pIm = im ? getJSON("https://api.tvmaze.com/lookup/shows?imdb="+encodeURIComponent(im)).catch(function(){ return null }) : Promise.resolve(null);
+  return pIm.then(function(d){
+    if(d) return d;
+    if(tvid && !forza) return getJSON("https://api.tvmaze.com/shows/"+tvid).catch(function(){ return null });
+    return getJSON("https://api.tvmaze.com/search/shows?q="+encodeURIComponent(s.title)).then(function(l){
+      var h=(l||[]).map(function(x){ return x.show }).find(function(x){
+        return normTit(x.name)===normTit(s.title) && (!s.year || (x.premiered||"").slice(0,4)===String(s.year));
+      });
+      return h||null;
+    }).catch(function(){ return null });
+  });
+}
+/* voti esterni: TMDb (id), TVmaze, IMDb (OMDb). senzaOmdb: niente quota OMDb */
 function fetchRatings(s,forza,senzaOmdb){
   var old=s.ratings||{};
   var r={ver:3, at:Date.now(), tmdb:old.tmdb||null, imdb:old.imdb||null, tvmaze:old.tvmaze||null};
   var k=encodeURIComponent(tmdbKey()), fallito=false;
-  var tvid=(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||(r.tvmaze&&r.tvmaze.id)||null);
-  var pTv=(tvid?getJSON("https://api.tvmaze.com/shows/"+tvid):getJSON("https://api.tvmaze.com/singlesearch/shows?q="+encodeURIComponent(s.title)))
-    .then(function(d){
-      r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id};
-      return (d.externals&&d.externals.imdb)||"";
-    }).catch(function(){ fallito=true; return "" });
-  return pTv.then(function(imT){
-    var im=(r.imdb&&r.imdb.id)||imT||((s.src&&s.src.p==="omdb")?s.src.id:"")||"";
-    return trovaTm(s,im).then(function(tm){
-      var pI=(!im&&tm)? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k).then(function(d){ return d.imdb_id||"" }).catch(function(){ fallito=true; return "" })
-                       : Promise.resolve(im);
-      return pI.then(function(imF){
-        if(imF) r.imdb={v:(r.imdb&&r.imdb.id===imF)?r.imdb.v:null, id:imF, at:(r.imdb&&r.imdb.id===imF)?r.imdb.at:0};
-        var pD=tm? getJSON("https://api.themoviedb.org/3/tv/"+tm+"?api_key="+k).then(function(d){
-            r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:tm} }).catch(function(){ fallito=true }) : Promise.resolve();
-        return pD.then(function(){
-          if(!senzaOmdb && r.imdb && r.imdb.id && (forza || !r.imdb.at)){
-            return getJSON(omdbUrl("&i="+encodeURIComponent(r.imdb.id))).then(function(d){
-              var v=parseFloat(d.imdbRating); r.imdb={v:isNaN(v)?null:v, id:r.imdb.id, at:Date.now()} }).catch(function(){ fallito=true });
-          }
-        });
+  var imStored=(r.imdb&&r.imdb.id)||((s.src&&s.src.p==="omdb")?s.src.id:"")||"";
+  var tvStored=(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||(r.tvmaze&&r.tvmaze.id)||null);
+  return trovaTm(s, forza?"":imStored).then(function(tm){
+    var pIm = tm ? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k)
+                     .then(function(d){ return d.imdb_id||"" }).catch(function(){ fallito=true; return "" })
+                 : Promise.resolve("");
+    return pIm.then(function(imT){
+      var im = imT || (forza?"":imStored);
+      return cercaTvmaze(s,im,tvStored,forza).then(function(d){
+        if(d){
+          r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id};
+          if(!im && d.externals && d.externals.imdb) im=d.externals.imdb;
+        } else r.tvmaze=null;
+        return {tm:tm, im:im};
+      });
+    }).then(function(x){
+      if(x.im) r.imdb={v:(r.imdb&&r.imdb.id===x.im)?r.imdb.v:null, id:x.im, at:(r.imdb&&r.imdb.id===x.im)?r.imdb.at:0};
+      var pD = x.tm ? getJSON("https://api.themoviedb.org/3/tv/"+x.tm+"?api_key="+k).then(function(d){
+          r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:x.tm} }).catch(function(){ fallito=true }) : Promise.resolve();
+      return pD.then(function(){
+        if(!senzaOmdb && r.imdb && r.imdb.id && (forza || !r.imdb.at)){
+          return getJSON(omdbUrl("&i="+encodeURIComponent(r.imdb.id))).then(function(d){
+            var v=parseFloat(d.imdbRating); r.imdb={v:isNaN(v)?null:v, id:r.imdb.id, at:Date.now()} }).catch(function(){ fallito=true });
+        }
       });
     });
-  }).then(function(){ r.ver=fallito?2:3; return r });
+  }).catch(function(){ fallito=true }).then(function(){ r.ver=fallito?2:3; return r });
 }
 function aggiornaVoti(){
   if(aggiornaVoti._busy) return;
@@ -1195,7 +1212,13 @@ document.addEventListener("click",function(ev){
     if(s.epv[ke]===ve) delete s.epv[ke]; else s.epv[ke]=ve;
     tocca(s,true); render(); return;
   }
-  if(a==="rupd"){ ev.stopPropagation(); if(!s) return; s._rat=true; fetchRatings(s,true).then(function(r){ s.ratings=r; s._rat=false; tocca(s,true); render() }).catch(function(){ s._rat=false }); return }
+  if(a==="rupd"){ ev.stopPropagation(); if(!s) return; s._rat=true; toast("Aggiorno i voti…");
+    fetchRatings(s,true).then(function(r){
+      s.ratings=r; s._rat=false; tocca(s,true); render();
+      var n=[r.tmdb&&r.tmdb.v!=null, r.imdb&&r.imdb.v!=null, r.tvmaze&&r.tvmaze.v!=null].filter(Boolean).length;
+      toast(n? "Voti aggiornati: "+n+" su 3" : "Nessun voto disponibile per questa serie");
+    }).catch(function(){ s._rat=false; toast("Non riesco a leggere i voti ora, riprova") });
+    return }
   if(a==="usamediaep"){ var me=votiEp(s); if(me.length){ s.rating=Math.max(1,Math.round(me.reduce(function(x,y){ return x+y },0)/me.length)); tocca(s,true); render() } return }
   if(!s) return;
 
