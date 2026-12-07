@@ -1378,8 +1378,10 @@ function provider(){ return "tmdb" }   // la fonte la sceglie il sito, non l'ute
    Chi ne inserisce una propria dal pannello ⚙ sostituisce quella condivisa. */
 var TMDB_COMUNE="387a0e99f56a0383872ed6ac40030009";
 var OMDB_COMUNE="79592d63";
-function tmdbKey(){ return cfg.tmdbKey || TMDB_COMUNE }
-function omdbKey(){ return cfg.omdbKey || OMDB_COMUNE }
+// nel sito non c'è più un pannello per inserire chiavi: si usano sempre quelle condivise,
+// anche se nel browser è rimasta una chiave vecchia salvata da una versione precedente
+function tmdbKey(){ return TMDB_COMUNE }
+function omdbKey(){ return OMDB_COMUNE }
 function tmdbImg(p){ return p?"https://image.tmdb.org/t/p/w154"+p:"" }
 var ALLP=["tmdb","tvmaze","omdb"];   // ordine di ricerca: italiano prima
 function hasKey(p){ return p==="tmdb"?!!tmdbKey() : p==="omdb"?!!omdbKey() : true }
