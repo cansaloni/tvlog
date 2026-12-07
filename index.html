@@ -1033,7 +1033,7 @@ function trovaTm(s,im){
     return getJSON("https://api.themoviedb.org/3/search/tv?include_adult=false&api_key="+k+"&query="+encodeURIComponent(s.title))
       .then(function(d){
         var hit=(d.results||[]).find(function(x){
-          var same=normTit(x.name)===normTit(s.title)||normTit(x.original_name)===normTit(s.title);
+          var same=sameTit(x.name,s.title)||sameTit(x.original_name,s.title);
           return same && (!s.year || (x.first_air_date||"").slice(0,4)===String(s.year));
         });
         return hit?hit.id:null;
@@ -1045,6 +1045,7 @@ function trovaTm(s,im){
 }
 /* TVmaze: prima per IMDb (identificativo esatto), poi l'id salvato, poi per titolo ed anno.
    Con ⟳ (forza) non si riusa un id salvato che potrebbe essere di un'altra serie omonima */
+function sameTit(a,b){ return normTit(a).replace(/ /g,"")===normTit(b).replace(/ /g,"") }
 function cercaTvmaze(s,im,tvid,forza){
   var pIm = im ? getJSON("https://api.tvmaze.com/lookup/shows?imdb="+encodeURIComponent(im)).catch(function(){ return null }) : Promise.resolve(null);
   return pIm.then(function(d){
@@ -1052,7 +1053,7 @@ function cercaTvmaze(s,im,tvid,forza){
     if(tvid && !forza) return getJSON("https://api.tvmaze.com/shows/"+tvid).catch(function(){ return null });
     return getJSON("https://api.tvmaze.com/search/shows?q="+encodeURIComponent(s.title)).then(function(l){
       var h=(l||[]).map(function(x){ return x.show }).find(function(x){
-        return normTit(x.name)===normTit(s.title) && (!s.year || (x.premiered||"").slice(0,4)===String(s.year));
+        return sameTit(x.name,s.title) && (!s.year || (x.premiered||"").slice(0,4)===String(s.year));
       });
       return h||null;
     }).catch(function(){ return null });
@@ -1110,14 +1111,14 @@ function aggiornaVoti(){
 }
 function xChip(nome,v,href){
   return '<a class="xr" href="'+href+'" target="_blank" rel="noopener" title="Apri la scheda su '+nome+'">'+
-    nome+' <b>'+String(v.toFixed(1)).replace(".",",")+'</b>/10</a>';
+    nome+' <b>'+(v==null?"–":String(v.toFixed(1)).replace(".",","))+'</b>/10</a>';
 }
 function ratChips(r){
   if(!r) return "";
   var h="";
-  if(r.tmdb&&r.tmdb.v!=null&&r.tmdb.id) h+=xChip("TMDb",r.tmdb.v,"https://www.themoviedb.org/tv/"+r.tmdb.id+"?language=it-IT");
-  if(r.imdb&&r.imdb.v!=null&&r.imdb.id) h+=xChip("IMDb",r.imdb.v,"https://www.imdb.com/title/"+r.imdb.id+"/");
-  if(r.tvmaze&&r.tvmaze.v!=null&&r.tvmaze.id) h+=xChip("TVmaze",r.tvmaze.v,"https://www.tvmaze.com/shows/"+r.tvmaze.id);
+  if(r.tmdb&&r.tmdb.id) h+=xChip("TMDb",r.tmdb.v,"https://www.themoviedb.org/tv/"+r.tmdb.id+"?language=it-IT");
+  if(r.imdb&&r.imdb.id) h+=xChip("IMDb",r.imdb.v,"https://www.imdb.com/title/"+r.imdb.id+"/");
+  if(r.tvmaze&&r.tvmaze.id) h+=xChip("TVmaze",r.tvmaze.v,"https://www.tvmaze.com/shows/"+r.tvmaze.id);
   return h;
 }
 function ratHtml(s){
