@@ -693,6 +693,7 @@ function migrate(s){
     rating:parseInt(s.rating,10)||0,
     note:s.note||"", added:s.added||Date.now(), updated:s.updated||Date.now(),
     dropped:!!s.dropped,
+    epv:(s.epv&&typeof s.epv==="object")?s.epv:{},
     open:false, openDet:false, openSea:null, seasons:[], seen:{},
     total:parseInt(s.total,10)||0, watched:parseInt(s.watched,10)||0 };
 
@@ -963,7 +964,7 @@ function card(s){
     '<div class="top">'+pos+'<div class="body">'+
     '<div class="ttl">'+esc(s.title)+(s.year?' <span class="yr">'+esc(s.year)+'</span>':'')+
       piattHtml(s)+'</div>'+
-    '<div class="meta">'+esc(meta)+' · '+rateHtml(s)+'</div>'+
+    '<div class="meta">'+esc(meta)+' · '+rateHtml(s)+mediaEp(s)+'</div>'+
     (s.total?'<div class="bar"><i style="width:'+pct+'%;background:'+col+'"></i></div>':'')+
     (s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
     '<div class="acts">'+acts+'</div>'+
@@ -1008,6 +1009,25 @@ function detailHtml(s){
   '</div>';
 }
 
+/* voti per episodio, come quelli per brano di musiclog */
+function votiEp(s){
+  var v=[]; Object.keys(s.epv||{}).forEach(function(k){ if(s.epv[k]) v.push(Math.min(s.epv[k],5)) });
+  return v;
+}
+function mediaEp(s){
+  var v=votiEp(s); if(!v.length) return "";
+  var m=v.reduce(function(a,b){ return a+b },0)/v.length;
+  var diverso=Math.round(m)!==Math.min(s.rating||0,5)||!s.rating;
+  return '<span class="media">media episodi '+m.toFixed(1).replace(".",",")+' ('+v.length+')'+
+    (diverso?'<button data-a="usamediaep" data-i="'+s.id+'" title="Dai alla serie il voto medio degli episodi">usa</button>':'')+'</span>';
+}
+function erateHtml(s,k){
+  var v=(s.epv&&s.epv[k])||0;
+  var h='<span class="rate sm'+(v>=6?" epic":"")+'" title="Voto dell\'episodio">';
+  h+='<b class="plus'+(v>=6?"":" off")+'" data-a="erate" data-i="'+s.id+'" data-k="'+k+'" data-v="6" title="Epico">+</b>';
+  for(var i=5;i>=1;i--) h+='<b class="'+(v>=i?"":"off")+'" data-a="erate" data-i="'+s.id+'" data-k="'+k+'" data-v="'+i+'">★</b>';
+  return h+'</span>';
+}
 function seasonsHtml(s){
   if(!hasStruct(s)) return '<div class="seas"><div class="nostruct">Nessuna struttura di stagioni.'+
     ' Apri <b>Dettagli</b> per indicare gli episodi di ogni stagione.</div></div>';
@@ -1031,6 +1051,7 @@ function seasonsHtml(s){
            '<span class="'+cbCls(on,false)+'">'+cbTxt(on,false)+'</span>'+
            '<span class="en">'+se.season+'×'+String(e.n).padStart(2,"0")+'</span>'+
            '<span class="et">'+esc(e.name||"")+'</span>'+
+           erateHtml(s,se.season+"-"+i)+
            (!out?'<span class="when">'+esc(dataIt(e.d))+'</span>'
                 :(on?'':'<button class="upto" data-a="upto" data-i="'+s.id+'" data-s="'+se.season+'" data-e="'+i+
                    '" title="Segna questo e tutti i precedenti">⇤ fino a qui</button>'))+
@@ -1047,7 +1068,15 @@ document.addEventListener("click",function(ev){
   var b=ev.target.closest?ev.target.closest("[data-a]"):null;
   if(!b) return;
   var a=b.dataset.a, s=find(b.dataset.i);
-  if(a==="tsea"||a==="tep"||a==="upto") ev.stopPropagation();
+  if(a==="tsea"||a==="tep"||a==="upto"||a==="erate") ev.stopPropagation();
+  if(a==="erate"){
+    if(!s) return;
+    var ke=b.dataset.k, ve=Number(b.dataset.v);
+    s.epv=s.epv||{};
+    if(s.epv[ke]===ve) delete s.epv[ke]; else s.epv[ke]=ve;
+    tocca(s,true); render(); return;
+  }
+  if(a==="usamediaep"){ var me=votiEp(s); if(me.length){ s.rating=Math.max(1,Math.round(me.reduce(function(x,y){ return x+y },0)/me.length)); tocca(s,true); render() } return }
   if(!s) return;
 
   if(a==="open"){ s.open=!s.open; render(); return }
