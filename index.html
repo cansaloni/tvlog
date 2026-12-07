@@ -1020,53 +1020,67 @@ function detailHtml(s){
 /* voti esterni per serie: TMDb, IMDb (OMDb), TVmaze. Salvati nella serie;
    TMDb e TVmaze si rinfrescano ogni 7 giorni, IMDb una volta sola salvo ⟳ */
 var GG_RAT=7*864e5;
-function ratingsDaFare(s){ return !s.ratings || (Date.now()-(s.ratings.at||0))>GG_RAT }
-function trovaTmdb(s){
+function ratingsDaFare(s){
+  var r=s.ratings; if(!r) return true;
+  return (Date.now()-(r.at||0))>GG_RAT || !r.tmdb || !r.imdb || !r.imdb.at || !r.tvmaze;
+}
+/* TMDb: id noto, oppure ricavato dall'IMDb (find), oppure cercato per titolo ed anno */
+function trovaTm(s,im){
+  var k=encodeURIComponent(tmdbKey());
   var noto=tmdbIdOf(s)||(s.ratings&&s.ratings.tmdb&&s.ratings.tmdb.id);
   if(noto) return Promise.resolve(noto);
-  return getJSON("https://api.themoviedb.org/3/search/tv?include_adult=false&api_key="+encodeURIComponent(tmdbKey())+"&query="+encodeURIComponent(s.title))
-    .then(function(d){
-      var hit=(d.results||[]).find(function(x){
-        var same=normTit(x.name)===normTit(s.title)||normTit(x.original_name)===normTit(s.title);
-        return same && (!s.year || (x.first_air_date||"").slice(0,4)===String(s.year));
-      });
-      return hit?hit.id:null;
-    }).catch(function(){ return null });
+  function viaTitolo(){
+    return getJSON("https://api.themoviedb.org/3/search/tv?include_adult=false&api_key="+k+"&query="+encodeURIComponent(s.title))
+      .then(function(d){
+        var hit=(d.results||[]).find(function(x){
+          var same=normTit(x.name)===normTit(s.title)||normTit(x.original_name)===normTit(s.title);
+          return same && (!s.year || (x.first_air_date||"").slice(0,4)===String(s.year));
+        });
+        return hit?hit.id:null;
+      }).catch(function(){ return null });
+  }
+  if(!im) return viaTitolo();
+  return getJSON("https://api.themoviedb.org/3/find/"+encodeURIComponent(im)+"?external_source=imdb_id&api_key="+k)
+    .then(function(d){ var t=(d.tv_results||[])[0]; return t?t.id:viaTitolo() }).catch(viaTitolo);
 }
-function fetchRatings(s,forza){
-  return trovaTmdb(s).then(function(tm){ return fetchRatingsCon(s,forza,tm) });
-}
-function fetchRatingsCon(s,forza,tm){
-  var old=s.ratings||{}, r={at:Date.now(), tmdb:old.tmdb||null, imdb:old.imdb||null, tvmaze:old.tvmaze||null};
+/* voti esterni: TVmaze (dà anche l'IMDb), poi TMDb, poi IMDb via OMDb.
+   senzaOmdb: per i risultati di ricerca non salvati, niente quota OMDb */
+function fetchRatings(s,forza,senzaOmdb){
+  var old=s.ratings||{};
+  var r={at:Date.now(), tmdb:old.tmdb||null, imdb:old.imdb||null, tvmaze:old.tvmaze||null};
   var k=encodeURIComponent(tmdbKey());
-  var p1=tm? getJSON("https://api.themoviedb.org/3/tv/"+tm+"?api_key="+k).then(function(d){
-      r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:tm} }).catch(function(){}) : Promise.resolve();
-  var p2=tm&&(forza||!r.imdb||!r.imdb.id)? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k)
-      .then(function(d){ if(d.imdb_id) r.imdb={v:(r.imdb&&r.imdb.id===d.imdb_id)?r.imdb.v:null, id:d.imdb_id, at:(r.imdb&&r.imdb.id===d.imdb_id)?r.imdb.at:0} })
-      .catch(function(){}) : Promise.resolve();
-  return Promise.all([p1,p2]).then(function(){
-    var im=r.imdb&&r.imdb.id;
-    var p3=(im&&(forza||!r.imdb.at))? getJSON(omdbUrl("&i="+encodeURIComponent(im))).then(function(d){
-        var v=parseFloat(d.imdbRating); r.imdb={v:isNaN(v)?null:v, id:im, at:Date.now()} }).catch(function(){}) : Promise.resolve();
-    var tvid=(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||(r.tvmaze&&r.tvmaze.id)||null);
-    var p4;
-    if(tvid && (forza||!r.tvmaze)) p4=getJSON("https://api.tvmaze.com/shows/"+tvid).then(function(d){
-        r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id} }).catch(function(){});
-    else if(!tvid && im && (forza||!r.tvmaze)) p4=getJSON("https://api.tvmaze.com/lookup/shows?imdb="+encodeURIComponent(im)).then(function(d){
-        r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id} }).catch(function(){});
-    else if(tvid) p4=getJSON("https://api.tvmaze.com/shows/"+tvid).then(function(d){
-        r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id} }).catch(function(){});
-    else p4=Promise.resolve();
-    return Promise.all([p3,p4]).then(function(){ return r });
-  });
+  var tvid=(s.src&&s.src.p==="tvmaze")?s.src.id:(s.tvmaze||(r.tvmaze&&r.tvmaze.id)||null);
+  var pTv=(tvid?getJSON("https://api.tvmaze.com/shows/"+tvid):getJSON("https://api.tvmaze.com/singlesearch/shows?q="+encodeURIComponent(s.title)))
+    .then(function(d){
+      r.tvmaze={v:(d.rating&&d.rating.average)||null, id:d.id};
+      return (d.externals&&d.externals.imdb)||"";
+    }).catch(function(){ return "" });
+  return pTv.then(function(imT){
+    var im=(r.imdb&&r.imdb.id)||imT||((s.src&&s.src.p==="omdb")?s.src.id:"")||"";
+    return trovaTm(s,im).then(function(tm){
+      var pI=(!im&&tm)? getJSON("https://api.themoviedb.org/3/tv/"+tm+"/external_ids?api_key="+k).then(function(d){ return d.imdb_id||"" }).catch(function(){ return "" })
+                       : Promise.resolve(im);
+      return pI.then(function(imF){
+        if(imF) r.imdb={v:(r.imdb&&r.imdb.id===imF)?r.imdb.v:null, id:imF, at:(r.imdb&&r.imdb.id===imF)?r.imdb.at:0};
+        var pD=tm? getJSON("https://api.themoviedb.org/3/tv/"+tm+"?api_key="+k).then(function(d){
+            r.tmdb={v:d.vote_count?Math.round(d.vote_average*10)/10:null, id:tm} }).catch(function(){}) : Promise.resolve();
+        return pD.then(function(){
+          if(!senzaOmdb && r.imdb && r.imdb.id && (forza || !r.imdb.at)){
+            return getJSON(omdbUrl("&i="+encodeURIComponent(r.imdb.id))).then(function(d){
+              var v=parseFloat(d.imdbRating); r.imdb={v:isNaN(v)?null:v, id:r.imdb.id, at:Date.now()} }).catch(function(){});
+          }
+        });
+      });
+    });
+  }).then(function(){ return r });
 }
 function aggiornaVoti(){
   if(aggiornaVoti._busy) return;
-  var s=db.shows.filter(function(x){ return !x._rat && !x._fail && ratingsDaFare(x) })[0];
+  var s=db.shows.filter(function(x){ return !x._rat && !x._fail && !x._done && ratingsDaFare(x) })[0];
   if(!s) return;
   aggiornaVoti._busy=true; s._rat=true;
   fetchRatings(s,false).then(function(r){
-    s.ratings=r; tocca(s,true); render();
+    s.ratings=r; s._done=true; tocca(s,true); render();
   }).catch(function(){ s._fail=true }).then(function(){
     s._rat=false; aggiornaVoti._busy=false;
     setTimeout(aggiornaVoti,400);   // una serie alla volta, senza intasare le API
@@ -1076,16 +1090,37 @@ function xChip(nome,v,href){
   return '<a class="xr" href="'+href+'" target="_blank" rel="noopener" title="Apri la scheda su '+nome+'">'+
     nome+' <b>'+String(v.toFixed(1)).replace(".",",")+'</b>/10</a>';
 }
-function ratHtml(s){
-  var r=s.ratings; if(!r) return "";
+function ratChips(r){
+  if(!r) return "";
   var h="";
   if(r.tmdb&&r.tmdb.v!=null&&r.tmdb.id) h+=xChip("TMDb",r.tmdb.v,"https://www.themoviedb.org/tv/"+r.tmdb.id+"?language=it-IT");
   if(r.imdb&&r.imdb.v!=null&&r.imdb.id) h+=xChip("IMDb",r.imdb.v,"https://www.imdb.com/title/"+r.imdb.id+"/");
   if(r.tvmaze&&r.tvmaze.v!=null&&r.tvmaze.id) h+=xChip("TVmaze",r.tvmaze.v,"https://www.tvmaze.com/shows/"+r.tvmaze.id);
+  return h;
+}
+function ratHtml(s){
+  var r=s.ratings; if(!r) return "";
+  var h=ratChips(r);
   if(!h) return "";
   var d=new Date(r.at).toLocaleDateString("it-IT",{day:"numeric",month:"short"});
   return '<div class="ext">'+h+'<span class="dt">agg. '+d+'</span>'+
     '<button class="rupd" data-a="rupd" data-i="'+s.id+'" title="Aggiorna i voti esterni (IMDb incluso)">⟳</button></div>';
+}
+/* risultati di ricerca e consigli: le stesse tre icone, senza salvare nulla.
+   I voti si leggono una volta per titolo (in memoria) */
+var ratCache={};
+function slotHtml(h){
+  return '<span class="ext xslot" data-xk="'+esc(h.p+":"+h.id)+'" data-t="'+esc(h.title)+'" data-y="'+esc(h.year||"")+
+         '" data-p="'+esc(h.p)+'" data-id="'+esc(String(h.id))+'"></span>';
+}
+function riempiVoti(root){
+  (root||document).querySelectorAll(".xslot").forEach(function(el){
+    if(el.dataset.ok) return; el.dataset.ok="1";
+    var key=el.dataset.xk;
+    if(ratCache[key]) { el.innerHTML=ratChips(ratCache[key]); return }
+    fetchRatings({title:el.dataset.t, year:el.dataset.y, src:{p:el.dataset.p,id:el.dataset.id}, ratings:null},false,false)
+      .then(function(r){ ratCache[key]=r; el.innerHTML=ratChips(r) }).catch(function(){});
+  });
 }
 
 /* voti per episodio, come quelli per brano di musiclog */
@@ -1405,11 +1440,12 @@ function doSearch(){
         '<span style="flex:1; min-width:0"><span class="n"'+(h.p==="tmdb"?' data-tt="'+h.id+'"':'')+'>'+esc(h.title)+
         '</span><br>'+
         (h.orig?'<span class="s" style="color:var(--txt)">titolo originale: '+esc(h.orig)+'</span><br>':'')+
-        '<span class="s">'+esc(h.sub)+'</span></span>'+
+        '<span class="s">'+esc(h.sub)+'</span>'+slotHtml({p:h.p,id:h.id,title:h.title,year:h.year})+'</span>'+
         '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-hinfo="'+i+'" title="Confronta le schede, senza aggiungerla">↗ Info</button>'+
         '<button class="btn sm" data-hitadd="'+i+'">+ Aggiungi</button></span>'+
         '</div>';
     }).join("");
+    riempiVoti(res);
   }
 }
 document.getElementById("sq").addEventListener("input",function(){ liveSearch() });
@@ -2294,11 +2330,11 @@ function consigliPer(s){
         return '<div class="ri">'+
           '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
           '<span style="flex:1; min-width:0"><span class="n" data-tt="'+r.id+'">'+esc(titoloLatino(r.name,r.original_name))+'</span><br>'+
-          '<span class="s">'+esc(annoPaese(r))+'</span></span>'+
+          '<span class="s">'+esc(annoPaese(r))+'</span>'+slotHtml({p:"tmdb",id:r.id,title:titoloLatino(r.name,r.original_name),year:(r.first_air_date||"").slice(0,4)})+'</span>'+
           '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-infoc="'+r.id+'" data-t="'+esc(titoloLatino(r.name,r.original_name))+'" data-p="'+esc(r.poster_path||"")+'" data-y="'+esc(annoPaese(r))+'" title="Confronta le schede">↗ Info</button>'+
           '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></span></div>';
       }).join("");
-      correggiTitoli();
+      correggiTitoli(); riempiVoti(list);
     });
   }).catch(function(){ list.innerHTML='<div class="empty">Non riesco a cercare consigli ora: riprova tra poco.</div>' });
 }
@@ -2369,11 +2405,11 @@ function consigli(){
       return '<div class="ri">'+
         '<img src="'+esc(tmdbImg(r.poster_path))+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
         '<span style="flex:1; min-width:0"><span class="n" data-tt="'+r.id+'">'+esc(titoloLatino(r.name,r.original_name))+'</span><br>'+
-        '<span class="s">'+esc(annoPaese(r))+' · simile a '+esc((r.da||[]).slice(0,2).join(", "))+'</span></span>'+
+        '<span class="s">'+esc(annoPaese(r))+' · simile a '+esc((r.da||[]).slice(0,2).join(", "))+'</span>'+slotHtml({p:"tmdb",id:r.id,title:titoloLatino(r.name,r.original_name),year:(r.first_air_date||"").slice(0,4)})+'</span>'+
         '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-infoc="'+r.id+'" data-t="'+esc(titoloLatino(r.name,r.original_name))+'" data-p="'+esc(r.poster_path||"")+'" data-y="'+esc(annoPaese(r))+'" data-s="'+esc('simile a '+(r.da||[]).slice(0,2).join(", "))+'" title="Confronta le schede">↗ Info</button>'+
         '<button class="btn sm" data-recadd="'+r.id+'">+ Aggiungi</button></span></div>';
     }).join("");
-    correggiTitoli();
+    correggiTitoli(); riempiVoti(list);
   }).catch(function(){ hint.textContent=""; list.innerHTML='<div class="empty">Non trovo abbastanza serie su TMDb per i consigli. Prova con titoli in inglese o aggiungi la serie dalla ricerca.</div>' });
 }
 document.getElementById("recClose").onclick=function(){ document.getElementById("ovRec").classList.remove("on") };
