@@ -101,6 +101,10 @@
     .tools .sec{display:none}              /* i comandi secondari stanno nel menù */
     .tools.aperta .sec{display:inline-block}
     .tools.aperta{padding-bottom:2px}
+    /* su telefono i filtri stanno sotto ☰ Funzioni, insieme agli altri comandi */
+    .tools #q, .tools #fvoto, .tools #ftit{display:none}
+    .tools.aperta #q, .tools.aperta #fvoto, .tools.aperta #ftit{display:inline-block}
+    #ftit{order:5}
     /* il filtro per nome condivide la riga col filtro voti: la larghezza minima
        del primo lo costringe ad andare a capo dopo i due pulsanti, e il secondo
        gli sta accanto senza rubargli troppo spazio */
@@ -192,7 +196,7 @@
   .body{flex:1; min-width:0}
   .ttl{font-weight:600; font-size:14.2px; line-height:1.25; overflow-wrap:anywhere}
   .yr{color:var(--dim); font-weight:400; font-size:12.5px}
-  .alt{color:var(--dim); font-weight:400; font-size:12.5px}
+  .alt{color:var(--dim); font-weight:400; font-size:12.5px; display:inline-block; max-width:52%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom}
   .meta{color:var(--dim); font-size:12.3px; margin-top:3px; font-variant-numeric:tabular-nums}
   .bar{height:5px; background:#2f3946; border-radius:99px; margin-top:6px; overflow:hidden}
   .bar>i{display:block; height:100%; background:var(--acc); border-radius:99px; transition:width .2s}
@@ -984,7 +988,7 @@ function card(s){
     '<button class="del" data-a="del" data-i="'+s.id+'" title="Rimuovi questa serie">✕</button>'+
     '<div class="top">'+pos+'<div class="body">'+
     '<div class="ttl">'+esc(s.title)+(s.year?' <span class="yr">'+esc(s.year)+'</span>':'')+
-      (titoloAlt(s.title,s.orig)?' <span class="alt">('+esc(s.orig)+')</span>':'')+
+      (titoloAlt(s.title,s.orig)?' <span class="alt" title="'+esc(s.orig)+'">('+esc(s.orig)+')</span>':'')+
       piattHtml(s)+'</div>'+
     '<div class="meta">'+esc(meta)+' · '+rateHtml(s)+mediaEp(s)+'</div>'+ratHtml(s)+
     (s.total?'<div class="bar"><i style="width:'+pct+'%;background:'+col+'"></i></div>':'')+
@@ -1078,10 +1082,27 @@ function trovaTm(s,im){
 /* il titolo salvato può avere l'anno in coda («Hostage 2025», per le serie omonime): per la ricerca si toglie */
 function titoloPulito(t){ return String(t||"").replace(/\s*\(?\b(19|20)\d{2}\)?\s*$/,"").trim() }
 /* titolo originale da mostrare accanto, solo se davvero diverso dal titolo principale */
+function distanza(a,b){
+  var p=[],q=[],i,j;
+  for(j=0;j<=b.length;j++) p[j]=j;
+  for(i=1;i<=a.length;i++){
+    q[0]=i;
+    for(j=1;j<=b.length;j++) q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a.charAt(i-1)===b.charAt(j-1)?0:1));
+    var t=p; p=q; q=t;
+  }
+  return p[b.length];
+}
 function titoloAlt(titolo,orig){
   if(!orig) return "";
   var n=function(t){ return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"") };
-  return n(orig)===n(titolo) ? "" : orig;
+  var a=n(titoloPulito(titolo)), b=n(titoloPulito(orig));   // senza anno in coda
+  if(!b || !a) return orig;
+  if(a===b) return "";
+  // quasi lo stesso nome (es. «Profilo falso» / «Profilo falsoo», «Sorjonen» / «Sorjonen (2016)»): non lo ripete
+  var lun=Math.max(a.length,b.length), corta=Math.min(a.length,b.length);
+  if((a.indexOf(b)>-1 || b.indexOf(a)>-1) && corta/lun>=0.7) return "";
+  if(1-distanza(a,b)/lun>=0.85) return "";
+  return orig;
 }
 function sameTit(a,b){ return normTit(a).replace(/ /g,"")===normTit(b).replace(/ /g,"") }
 function cercaTvmaze(s,im,tvid,forza){
