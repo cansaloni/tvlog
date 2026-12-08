@@ -990,8 +990,8 @@ function card(s){
     '<button class="del" data-a="del" data-i="'+s.id+'" title="Rimuovi questa serie">✕</button>'+
     '<div class="top">'+pos+'<div class="body">'+
     '<div class="ttl">'+esc(s.title)+(s.year?' <span class="yr">'+esc(s.year)+'</span>':'')+
-      (titoloAlt(s.title,s.orig)?'<span class="alt" title="'+esc(s.orig)+'">('+esc(s.orig.length>40?s.orig.slice(0,39)+"…":s.orig)+')</span>':'')+
-      piattHtml(s)+'</div>'+
+      piattHtml(s)+
+      (titoloAlt(s.title,s.orig)?'<span class="alt" title="'+esc(s.orig)+'">('+esc(s.orig.length>40?s.orig.slice(0,39)+"…":s.orig)+')</span>':'')+'</div>'+
     '<div class="meta">'+esc(meta)+' · '+rateHtml(s)+mediaEp(s)+'</div>'+ratHtml(s)+
     (s.total?'<div class="bar"><i style="width:'+pct+'%;background:'+col+'"></i></div>':'')+
     (s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
@@ -1096,6 +1096,7 @@ function distanza(a,b){
 }
 function titoloAlt(titolo,orig){
   if(!orig) return "";
+  if(nonLatino(orig)) return "";   // alfabeti non latini (coreano, ebraico…) non si mostrano come alternativo
   var n=function(t){ return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"") };
   var a=n(titoloPulito(titolo)), b=n(titoloPulito(orig));   // senza anno in coda
   if(!b || !a) return orig;
