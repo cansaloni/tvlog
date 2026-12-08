@@ -192,6 +192,7 @@
   .body{flex:1; min-width:0}
   .ttl{font-weight:600; font-size:14.2px; line-height:1.25; overflow-wrap:anywhere}
   .yr{color:var(--dim); font-weight:400; font-size:12.5px}
+  .alt{color:var(--dim); font-weight:400; font-size:12px; margin-top:1px}
   .meta{color:var(--dim); font-size:12.3px; margin-top:3px; font-variant-numeric:tabular-nums}
   .bar{height:5px; background:#2f3946; border-radius:99px; margin-top:6px; overflow:hidden}
   .bar>i{display:block; height:100%; background:var(--acc); border-radius:99px; transition:width .2s}
@@ -977,7 +978,7 @@ function card(s){
     '<button class="del" data-a="del" data-i="'+s.id+'" title="Rimuovi questa serie">✕</button>'+
     '<div class="top">'+pos+'<div class="body">'+
     '<div class="ttl">'+esc(s.title)+(s.year?' <span class="yr">'+esc(s.year)+'</span>':'')+
-      piattHtml(s)+'</div>'+
+      piattHtml(s)+(titoloAlt(s.title,s.orig)?'<div class="alt">'+esc(s.orig)+'</div>':'')+'</div>'+
     '<div class="meta">'+esc(meta)+' · '+rateHtml(s)+mediaEp(s)+'</div>'+ratHtml(s)+
     (s.total?'<div class="bar"><i style="width:'+pct+'%;background:'+col+'"></i></div>':'')+
     (s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
@@ -1069,6 +1070,12 @@ function trovaTm(s,im){
    Con ⟳ (forza) non si riusa un id salvato che potrebbe essere di un'altra serie omonima */
 /* il titolo salvato può avere l'anno in coda («Hostage 2025», per le serie omonime): per la ricerca si toglie */
 function titoloPulito(t){ return String(t||"").replace(/\s*\(?\b(19|20)\d{2}\)?\s*$/,"").trim() }
+/* titolo originale da mostrare accanto, solo se davvero diverso dal titolo principale */
+function titoloAlt(titolo,orig){
+  if(!orig) return "";
+  var n=function(t){ return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"") };
+  return n(orig)===n(titolo) ? "" : orig;
+}
 function sameTit(a,b){ return normTit(a).replace(/ /g,"")===normTit(b).replace(/ /g,"") }
 function cercaTvmaze(s,im,tvid,forza){
   var pIm = im ? getJSON("https://api.tvmaze.com/lookup/shows?imdb="+encodeURIComponent(im)).catch(function(){ return null }) : Promise.resolve(null);
@@ -1517,7 +1524,7 @@ function doSearch(){
         '<img src="'+esc(h.poster)+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
         '<span style="flex:1; min-width:0"><span class="n"'+(h.p==="tmdb"?' data-tt="'+h.id+'"':'')+'>'+esc(h.title)+
         '</span><br>'+
-        (h.orig?'<span class="s" style="color:var(--txt)">titolo originale: '+esc(h.orig)+'</span><br>':'')+
+        (titoloAlt(h.title,h.orig)?'<span class="s" style="color:var(--dim)">'+esc(h.orig)+'</span><br>':'')+
         '<span class="s">'+esc(h.sub)+'</span>'+slotHtml({p:h.p,id:h.id,title:h.title,year:h.year})+'</span>'+
         '<span style="display:flex; gap:6px; flex:none"><button class="btn sm gh" data-hinfo="'+i+'" title="Confronta le schede, senza aggiungerla">↗ Info</button>'+
         '<button class="btn sm" data-hitadd="'+i+'">+ Aggiungi</button></span>'+
@@ -1809,7 +1816,8 @@ function syncShow(s){
         if(omonima && anno && nome.indexOf("("+anno+")")<0) nome=nome+" ("+anno+")";
         if(nome!==s.title){ res.titolo=s.title+" → "+nome; s.title=nome }
       }
-      if(d.original_name && d.original_name!==s.title) s.orig=d.original_name;
+      // il titolo originale resta in alfabeto latino se ce n'è già uno (es. «Trolley», non il coreano)
+      if(d.original_name && d.original_name!==s.title && !(nonLatino(d.original_name) && s.orig && !nonLatino(s.orig))) s.orig=d.original_name;
       if(d.poster_path) s.poster=tmdbImg(d.poster_path);
       if(d.first_air_date) s.year=(d.first_air_date||"").slice(0,4);
       s.ended=!(d.status==="Returning Series"||d.status==="In Production");
