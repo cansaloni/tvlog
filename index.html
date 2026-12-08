@@ -310,6 +310,10 @@
       <option value="1">★ e più</option>
       <option value="0">Senza voto</option>
     </select>
+    <select id="ftit" class="fld" style="flex:none" title="Filtra per titolo alternativo">
+      <option value="">Tutti i titoli</option>
+      <option value="alt">Con titoli alternativi</option>
+    </select>
     <span class="sp"></span>
     <button class="btn sec2" id="bMenu" title="Altre funzioni">☰ Funzioni</button>
     <button class="btn sec" id="bExp" title="Salva un backup .json">⬇ Backup</button>
@@ -738,9 +742,11 @@ function render(){
   var y=window.scrollY;
   var q=document.getElementById("q").value.trim().toLowerCase();
   var vf=document.getElementById("fvoto").value;          // "" · "5".."1" · "0"
-  var filtra=!!(q||vf);
+  var ft=document.getElementById("ftit").value;           // "" · "alt"
+  var filtra=!!(q||vf||ft);
   function passa(s){
     if(q && (s.title+" · "+(s.orig||"")).toLowerCase().indexOf(q)<0) return false;
+    if(ft==="alt" && !titoloAlt(s.title,s.orig)) return false;
     if(vf==="0") return !(s.rating||0);                   // solo quelle da votare
     if(vf) return (s.rating||0)>=Number(vf);
     return true;
@@ -2637,6 +2643,7 @@ document.addEventListener("change",function(e){
   ordine[el.dataset.col]=el.value; salvaOrdine(); render();
 });
 document.getElementById("fvoto").addEventListener("change",render);
+document.getElementById("ftit").addEventListener("change",render);
 document.addEventListener("keydown",function(e){
   if(e.key==="Escape"){ ovAdd.classList.remove("on"); ovImp.classList.remove("on") }
 });
