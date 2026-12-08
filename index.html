@@ -196,9 +196,13 @@
   .body{flex:1; min-width:0}
   .ttl{font-weight:600; font-size:14.2px; line-height:1.25; overflow-wrap:anywhere}
   .yr{color:var(--dim); font-weight:400; font-size:12.5px}
-  .alt{display:block; color:var(--dim); font-weight:400; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  /* il titolo occupa sempre almeno due righe: con o senza titolo alternativo i rettangoli restano uguali */
-  .card .ttl{min-height:2.5em}
+  .alt{color:var(--dim); font-weight:400; font-size:12.5px}
+  /* titolo, anno, piattaforme e titolo alternativo stanno tutti su una riga: i titoli lunghi si troncano con … (il testo intero si vede passando il mouse) */
+  .card .ttl{display:flex; align-items:baseline; gap:5px; white-space:nowrap; min-width:0}
+  .card .ttl .tt, .card .ttl .alt{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+  .card .ttl .tt{flex:0 1 auto}
+  .card .ttl .alt{flex:0 1 auto; display:inline-block; font-weight:400}
+  .card .ttl .yr, .card .ttl .piatt{flex:none}
   .meta{color:var(--dim); font-size:12.3px; margin-top:3px; font-variant-numeric:tabular-nums}
   .bar{height:5px; background:#2f3946; border-radius:99px; margin-top:6px; overflow:hidden}
   .bar>i{display:block; height:100%; background:var(--acc); border-radius:99px; transition:width .2s}
@@ -989,9 +993,9 @@ function card(s){
     '<button class="share" data-a="share" data-i="'+s.id+'" title="Condividi o consiglia questa serie"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/></svg></button>'+
     '<button class="del" data-a="del" data-i="'+s.id+'" title="Rimuovi questa serie">✕</button>'+
     '<div class="top">'+pos+'<div class="body">'+
-    '<div class="ttl">'+esc(s.title)+(s.year?' <span class="yr">'+esc(s.year)+'</span>':'')+
+    '<div class="ttl"><span class="tt" title="'+esc(s.title)+'">'+esc(s.title)+'</span>'+(s.year?' <span class="yr">'+esc(s.year)+'</span>':'')+
       piattHtml(s)+
-      (titoloAlt(s.title,s.orig)?'<span class="alt" title="'+esc(s.orig)+'">('+esc(s.orig.length>40?s.orig.slice(0,39)+"…":s.orig)+')</span>':'')+'</div>'+
+      (titoloAlt(s.title,s.orig)?'<span class="alt" title="'+esc(s.orig)+'">('+esc(s.orig)+')</span>':'')+'</div>'+
     '<div class="meta">'+esc(meta)+' · '+rateHtml(s)+mediaEp(s)+'</div>'+ratHtml(s)+
     (s.total?'<div class="bar"><i style="width:'+pct+'%;background:'+col+'"></i></div>':'')+
     (s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
