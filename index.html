@@ -198,7 +198,8 @@
   .yr{color:var(--dim); font-weight:400; font-size:12.5px}
   .alt{color:var(--dim); font-weight:400; font-size:12.5px}
   /* titolo, anno, piattaforme e titolo alternativo stanno tutti su una riga: i titoli lunghi si troncano con … (il testo intero si vede passando il mouse) */
-  .card .ttl{display:flex; align-items:baseline; gap:5px; white-space:nowrap; min-width:0}
+  .card .ttl{display:flex; align-items:center; gap:5px; white-space:nowrap; min-width:0; height:20px; line-height:20px; overflow:hidden}
+  .card .ttl .piatt{height:16px; align-self:center}
   .card .ttl .tt, .card .ttl .alt{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
   .card .ttl .tt{flex:0 1 auto}
   .card .ttl .alt{flex:0 1 auto; display:inline-block; font-weight:400}
