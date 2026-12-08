@@ -192,7 +192,7 @@
   .body{flex:1; min-width:0}
   .ttl{font-weight:600; font-size:14.2px; line-height:1.25; overflow-wrap:anywhere}
   .yr{color:var(--dim); font-weight:400; font-size:12.5px}
-  .alt{color:var(--dim); font-weight:400; font-size:12px; margin-top:1px}
+  .alt{color:var(--dim); font-weight:400; font-size:12.5px}
   .meta{color:var(--dim); font-size:12.3px; margin-top:3px; font-variant-numeric:tabular-nums}
   .bar{height:5px; background:#2f3946; border-radius:99px; margin-top:6px; overflow:hidden}
   .bar>i{display:block; height:100%; background:var(--acc); border-radius:99px; transition:width .2s}
@@ -978,7 +978,8 @@ function card(s){
     '<button class="del" data-a="del" data-i="'+s.id+'" title="Rimuovi questa serie">✕</button>'+
     '<div class="top">'+pos+'<div class="body">'+
     '<div class="ttl">'+esc(s.title)+(s.year?' <span class="yr">'+esc(s.year)+'</span>':'')+
-      piattHtml(s)+(titoloAlt(s.title,s.orig)?'<div class="alt">'+esc(s.orig)+'</div>':'')+'</div>'+
+      (titoloAlt(s.title,s.orig)?' <span class="alt">('+esc(s.orig)+')</span>':'')+
+      piattHtml(s)+'</div>'+
     '<div class="meta">'+esc(meta)+' · '+rateHtml(s)+mediaEp(s)+'</div>'+ratHtml(s)+
     (s.total?'<div class="bar"><i style="width:'+pct+'%;background:'+col+'"></i></div>':'')+
     (s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
