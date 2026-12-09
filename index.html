@@ -1977,7 +1977,7 @@ document.getElementById("profBody").addEventListener("change",function(e){
 });
 
 document.getElementById("bExp").onclick=function(){
-  var blob=new Blob([JSON.stringify({app:"serie-tracker",v:2,exported:new Date().toISOString(),shows:vive()})],
+  var blob=new Blob([JSON.stringify({app:"serie-tracker",v:2,exported:new Date().toISOString(),shows:vive(),profilo:profilo()})],
                     {type:"application/json"});
   var a=document.createElement("a");
   a.href=URL.createObjectURL(blob);
@@ -1994,6 +1994,8 @@ document.getElementById("fImp").onchange=function(e){
     try{
       var d=JSON.parse(fr.result), inc=Array.isArray(d)?d:d.shows;
       if(!Array.isArray(inc)) throw 0;
+      // il profilo, se presente nel backup e il tuo è ancora vuoto, si ripristina
+      if(d.profilo && typeof d.profilo==='object' && !(profilo().nome)) salvaProfilo(d.profilo);
       var merge=db.shows.length && confirm("Unire al contenuto attuale?\n\nOK = unisci  ·  Annulla = sostituisci tutto");
       if(!merge){ db.shows.slice().forEach(function(s){ elimina(s) }); db.shows=[] }
       var n=0;
