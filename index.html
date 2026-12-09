@@ -610,7 +610,8 @@ var TINTA={watching:"var(--warn)",plan:"var(--plan)",uptodate:"var(--acc)",done:
 var tabAttiva="watching";          // vale solo su schermo stretto
 var ORDINI=[["prog","Avanzamento"],["annoGiu","Dalle più recenti"],["annoSu","Dalle più vecchie"],
             ["added","Data di aggiunta"],["recent","Modifiche"],["title","Titolo A→Z"],["rating","Voto"],
-            ["vTmdb","Voto TMDb"],["vImdb","Voto IMDb"],["vTvm","Voto TVmaze"]];
+            ["vTmdb","Voto TMDb"],["vImdb","Voto IMDb"],["vTvm","Voto TVmaze"],["prossima","Prossime uscite"]];
+function dataProssima(s){ if(!s.next) return 99999999; if(s.next.d==='9999') return 99999998; return parseInt(String(s.next.d).replace(/-/g,''),10)||99999997 }
 function votoEst(s,k){ var x=s.ratings&&s.ratings[k]; return (x&&x.v!=null)?x.v:-1 }
 var ordine={watching:"recent",plan:"recent",uptodate:"recent",done:"recent"};   // uno per colonna
 function salvaOrdine(){ try{ localStorage.setItem(KEY+":ord",JSON.stringify(ordine)) }catch(e){} }
@@ -780,7 +781,9 @@ function render(){
     // voti esterni decrescenti: le serie senza voto in fondo, a pari voto conta il titolo
     vTmdb:function(a,b){ return votoEst(b,"tmdb")-votoEst(a,"tmdb") || a.title.localeCompare(b.title,"it") },
     vImdb:function(a,b){ return votoEst(b,"imdb")-votoEst(a,"imdb") || a.title.localeCompare(b.title,"it") },
-    vTvm:function(a,b){ return votoEst(b,"tvmaze")-votoEst(a,"tvmaze") || a.title.localeCompare(b.title,"it") }
+    vTvm:function(a,b){ return votoEst(b,"tvmaze")-votoEst(a,"tvmaze") || a.title.localeCompare(b.title,"it") },
+    // prima la prossima uscita con data, poi quelle annunciate senza data, poi le altre
+    prossima:function(a,b){ return dataProssima(a)-dataProssima(b) || a.title.localeCompare(b.title,"it") }
   };
 
   var conta={};
