@@ -109,6 +109,10 @@
     .res{max-height:64vh; gap:5px}
     .ri{padding:5px; gap:7px}
     .ri img{width:28px; height:40px}
+    /* sul telefono i pulsanti vanno sotto il testo, così il titolo ha tutta la larghezza */
+    .ri{flex-wrap:wrap}
+    .ri > span:nth-of-type(1){flex:1 1 0; min-width:0}
+    .ri > span:last-child{flex:0 0 100%; justify-content:flex-end}
     .ri .n{font-size:13px}
     .ri .s{font-size:11.5px}
     .ri .xr{padding:0 5px; font-size:11px}
@@ -291,6 +295,12 @@
   .ri{display:flex; gap:9px; align-items:center; background:var(--panel2); border:1px solid var(--line);
       border-radius:10px; padding:7px; cursor:pointer; text-align:left; width:100%}
   .ri:hover{border-color:var(--acc)}
+  /* risultati di ricerca e consigli: una riga più compatta, con le tre fonti su una sola riga */
+  .ri{padding:5px 7px; gap:8px}
+  .ri img{width:30px; height:44px}
+  .ri .ext{flex-wrap:nowrap; gap:4px; margin-top:2px}
+  .ri .xr{font-size:11px; padding:0 5px; white-space:nowrap}
+  .ri .btn.sm{padding:3px 8px; font-size:12px}
   .ri .info{flex:none; align-self:center}
   .ri img{width:34px; height:50px; object-fit:cover; border-radius:5px; flex:none; background:#2b333d}
   .ri .n{font-weight:600; font-size:13.5px}
