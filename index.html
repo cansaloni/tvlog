@@ -329,6 +329,7 @@
     <button class="btn sec2" id="bMenu" title="Altre funzioni">☰ Funzioni</button>
     <button class="btn sec" id="bExp" title="Salva un backup .json">⬇ Backup</button>
     <button class="btn sec" id="bImp" title="Ripristina o unisci un backup">⬆ Ripristina</button>
+    <button class="btn sec" id="bProfilo" title="Il tuo profilo e le tue statistiche">☺ Profilo</button>
     <button class="btn sec" id="bAcc" title="Account e sincronizzazione">☁ Accedi</button>
     <button class="btn sec" id="bRef" title="Ricontrolla tutte le serie: episodi nuovi, stato di produzione e voti esterni">⟳ Aggiorna tutte</button>
     <button class="btn sec" id="bTvt" title="Scegli il file dell'archivio TV Time da importare">📺 Importa TV Time…</button>
@@ -411,6 +412,13 @@
   · <span title="Serve a capire se un dispositivo sta usando una versione vecchia">versione del 5 dicembre 2026 · b</span>
 </footer>
 
+<div class="ov" id="ovProf">
+  <div class="modal">
+    <h2>Il tuo profilo</h2>
+    <div class="res" id="profBody"></div>
+    <div class="mact"><span class="sp"></span><button class="btn gh" id="profClose">Chiudi</button></div>
+  </div>
+</div>
 <div class="ov" id="ovInfo" style="z-index:70">
   <div class="modal">
     <h2 id="infoTit"></h2>
@@ -1878,6 +1886,96 @@ function syncShow(s){
   });
 }
 /* ============ backup ============ */
+/* ============ profilo (passo 1): solo le tue statistiche, visibili solo a te ============
+   Nome, immagine e stili preferiti restano su questo dispositivo: la condivisione
+   con altri, se mai ci sarà, è un passo separato. */
+var PROF_KEY=KEY+":profilo";
+var AVATAR_OPZ=[["#4da3ff","◆"],["#3ddc97","●"],["#ffb95e","▲"],["#ff6b8b","★"],["#b48cff","■"],["#8fd3ff","✚"]];
+var profCache=null;   // copia in memoria: quella del server se sei connesso, altrimenti quella locale
+function profiloLocale(){
+  try{ var p=JSON.parse(localStorage.getItem(PROF_KEY)||"null"); if(p&&typeof p==="object") return p }catch(e){}
+  return null;
+}
+function profilo(){
+  return profCache || profiloLocale() || {nome:"", avatar:0, stili:""};
+}
+function salvaProfilo(p){
+  profCache=p;
+  try{ localStorage.setItem(PROF_KEY,JSON.stringify(p)) }catch(e){}
+  if(connesso()) sbFetch("/rest/v1/profiles?on_conflict=user_id",{
+      method:"POST", headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
+      body:JSON.stringify({payload:p, updated_at:new Date().toISOString()})
+    }).then(function(r){ if(!r.ok) throw new Error(r.status) }).catch(function(){});
+}
+/* il profilo segue l'account: lo legge dal server; se il server è vuoto, ci carica quello di questo dispositivo */
+function pullProfilo(){
+  if(!connesso()) return Promise.resolve();
+  return sbFetch("/rest/v1/profiles?select=payload").then(function(r){
+    if(!r.ok) return null;
+    return r.json();
+  }).then(function(righe){
+    if(!righe) return;
+    if(righe[0] && righe[0].payload && Object.keys(righe[0].payload).length){
+      profCache=righe[0].payload;
+      try{ localStorage.setItem(PROF_KEY,JSON.stringify(profCache)) }catch(e){}
+      if(document.getElementById("ovProf").classList.contains("on")) disegnaProfilo();
+    } else {
+      var loc=profiloLocale(); if(loc) salvaProfilo(loc);
+    }
+  }).catch(function(){});
+}
+function statisticheProfilo(){
+  var V=vive(), eps=V.reduce(function(a,s){return a+(s.watched||0)},0);
+  var votate=V.filter(function(s){return s.rating}), media=votate.length?
+    (votate.reduce(function(a,s){return a+s.rating},0)/votate.length):0;
+  return {serie:V.length, episodi:eps, ore:Math.round(eps*42/60),
+    concluse:V.filter(function(s){return s.status==="done"}).length,
+    inPari:V.filter(function(s){return s.status==="uptodate"}).length,
+    inCorso:V.filter(function(s){return s.status==="watching"}).length,
+    daVedere:V.filter(function(s){return s.status==="plan"}).length,
+    votate:votate.length, media:media};
+}
+function disegnaProfilo(){
+  var p=profilo(), st=statisticheProfilo(), av=AVATAR_OPZ[p.avatar||0];
+  var nomeMostrato=p.nome||"Il tuo profilo";
+  var voti=st.votate? st.media.toFixed(1).replace(".",",")+" di 5 su "+st.votate+" serie votate" : "nessun voto ancora";
+  document.getElementById("profBody").innerHTML=
+    '<div style="display:flex; gap:14px; align-items:center; margin-bottom:12px">'+
+      '<div style="width:64px; height:64px; border-radius:50%; background:'+av[0]+'; display:flex; align-items:center; justify-content:center; font-size:28px; color:#0f1216; flex:none">'+av[1]+'</div>'+
+      '<div style="min-width:0"><div style="font-weight:600; font-size:17px">'+esc(nomeMostrato)+'</div>'+
+      '<div class="s" style="color:var(--dim)">'+esc(p.stili?"Stili preferiti: "+p.stili:"Aggiungi i tuoi stili preferiti")+'</div></div>'+
+    '</div>'+
+    '<div class="s" style="font-size:13px; line-height:1.7; margin-bottom:14px">'+
+      st.serie+' serie · '+st.episodi+' episodi visti · ~'+st.ore+' ore<br>'+
+      st.concluse+' concluse · '+st.inPari+' in pari · '+st.inCorso+' in corso · '+st.daVedere+' da vedere<br>'+
+      'Voto medio: '+voti+
+    '</div>'+
+    '<label class="s" style="display:block; margin-top:8px">Nome</label>'+
+    '<input class="fld" id="profNome" maxlength="24" value="'+esc(p.nome||"")+'" placeholder="es. Ansa" style="width:100%">'+
+    '<label class="s" style="display:block; margin-top:10px">Immagine</label>'+
+    '<div style="display:flex; gap:8px; flex-wrap:wrap">'+AVATAR_OPZ.map(function(a,i){
+      return '<button type="button" data-av="'+i+'" style="width:40px; height:40px; border-radius:50%; border:'+(i===(p.avatar||0)?'2px solid var(--txt)':'1px solid var(--line)')+'; background:'+a[0]+'; color:#0f1216; font-size:18px; cursor:pointer">'+a[1]+'</button>';
+    }).join("")+'</div>'+
+    '<label class="s" style="display:block; margin-top:10px">Stili preferiti (massimo 3, separati da virgola)</label>'+
+    '<input class="fld" id="profStili" maxlength="80" value="'+esc(p.stili||"")+'" placeholder="es. thriller, drammatico, crime" style="width:100%">'+
+    '<div class="s" style="font-size:11.5px; color:var(--dim); margin-top:10px">Visibile solo a te, su questo dispositivo.</div>';
+}
+document.getElementById("bProfilo").onclick=function(){ disegnaProfilo(); document.getElementById("ovProf").classList.add("on") };
+document.getElementById("profClose").onclick=function(){ document.getElementById("ovProf").classList.remove("on") };
+document.getElementById("ovProf").addEventListener("click",function(e){ if(e.target===this) this.classList.remove("on") });
+document.getElementById("profBody").addEventListener("click",function(e){
+  var b=e.target.closest("[data-av]"); if(!b) return;
+  var p=profilo(); p.avatar=Number(b.dataset.av); salvaProfilo(p); disegnaProfilo();
+});
+document.getElementById("profBody").addEventListener("change",function(e){
+  var p=profilo();
+  if(e.target.id==="profNome") p.nome=e.target.value.trim();
+  if(e.target.id==="profStili"){
+    p.stili=e.target.value.split(",").map(function(x){return x.trim()}).filter(Boolean).slice(0,3).join(", ");
+  }
+  salvaProfilo(p); disegnaProfilo();
+});
+
 document.getElementById("bExp").onclick=function(){
   var blob=new Blob([JSON.stringify({app:"serie-tracker",v:2,exported:new Date().toISOString(),shows:vive()})],
                     {type:"application/json"});
@@ -2220,6 +2318,7 @@ function ricarica(silenzioso){
   if(!connesso()) return Promise.reject(new Error("non connesso"));
   if(coda.length || inVolo) return Promise.resolve();      // prima finiscono le scritture
   caricamento=true;
+  pullProfilo();
   return pullRemote().then(function(righe){
     var aperte={}; db.shows.forEach(function(s){ aperte[s.id]={o:s.open,d:s.openDet,s:s.openSea} });
     // le "lapidi" della versione precedente (cancellazioni segnate, non eseguite) si eliminano davvero
