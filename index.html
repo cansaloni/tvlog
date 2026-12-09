@@ -329,7 +329,6 @@
     <button class="btn sec2" id="bMenu" title="Altre funzioni">☰ Funzioni</button>
     <button class="btn sec" id="bExp" title="Salva un backup .json">⬇ Backup</button>
     <button class="btn sec" id="bImp" title="Ripristina o unisci un backup">⬆ Ripristina</button>
-    <button class="btn sec" id="bProfilo" title="Il tuo profilo e le tue statistiche">☺ Profilo</button>
     <button class="btn sec" id="bAcc" title="Account e sincronizzazione">☁ Accedi</button>
     <button class="btn sec" id="bRef" title="Ricontrolla tutte le serie: episodi nuovi, stato di produzione e voti esterni">⟳ Aggiorna tutte</button>
     <button class="btn sec" id="bTvt" title="Scegli il file dell'archivio TV Time da importare">📺 Importa TV Time…</button>
@@ -463,6 +462,7 @@
 <div class="ov" id="ovAcc">
   <div class="modal">
     <h2>Account e sincronizzazione</h2>
+    <div class="mact" style="margin:0 0 12px"><button class="btn" id="bProfilo">☺ Il mio profilo e le mie statistiche</button></div>
     <div id="accOff">
       <div class="hint" style="margin-bottom:10px">
         Le serie stanno sul server, legate al tuo account: serve per entrare,
@@ -1960,7 +1960,7 @@ function disegnaProfilo(){
     '<input class="fld" id="profStili" maxlength="80" value="'+esc(p.stili||"")+'" placeholder="es. thriller, drammatico, crime" style="width:100%">'+
     '<div class="s" style="font-size:11.5px; color:var(--dim); margin-top:10px">Visibile solo a te, su questo dispositivo.</div>';
 }
-document.getElementById("bProfilo").onclick=function(){ disegnaProfilo(); document.getElementById("ovProf").classList.add("on") };
+document.getElementById("bProfilo").onclick=function(){ document.getElementById("ovAcc").classList.remove("on"); disegnaProfilo(); document.getElementById("ovProf").classList.add("on") };
 document.getElementById("profClose").onclick=function(){ document.getElementById("ovProf").classList.remove("on") };
 document.getElementById("ovProf").addEventListener("click",function(e){ if(e.target===this) this.classList.remove("on") });
 document.getElementById("profBody").addEventListener("click",function(e){
