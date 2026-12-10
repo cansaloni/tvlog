@@ -1247,8 +1247,10 @@ function ratHtml(s){
   var h=ratChips(r);
   if(!h) return "";
   var d=new Date(r.at).toLocaleDateString("it-IT",{day:"numeric",month:"short"});
-  return '<div class="ext">'+h+'<span class="dt">agg. '+d+'</span>'+
-    '<button class="rupd" data-a="rupd" data-i="'+s.id+'" title="Aggiorna i voti esterni (IMDb incluso)">⟳</button></div>';
+  // data e ⟳ restano insieme: se vanno a capo, vanno a capo come blocco unico
+  return '<div class="ext">'+h+'<span style="white-space:nowrap; display:inline-flex; align-items:center; gap:4px">'+
+    '<span class="dt">agg. '+d+'</span>'+
+    '<button class="rupd" data-a="rupd" data-i="'+s.id+'" title="Aggiorna i voti esterni (IMDb incluso)">⟳</button></span></div>';
 }
 /* risultati di ricerca e consigli: le stesse tre icone, senza salvare nulla.
    I voti si leggono una volta per titolo (in memoria) */
